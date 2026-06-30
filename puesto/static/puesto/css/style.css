@@ -16,11 +16,15 @@
 }
 
 body {
+    background-color: var(--color-fondo);
+}
+
+/* Layout exclusivo para páginas CON sidebar (dashboard) */
+.layout-dashboard {
     display: grid;
     /* Divide la pantalla: 280px para el menú, el resto para el contenido */
     grid-template-columns: 280px 1fr; 
     height: 100vh;
-    background-color: var(--color-fondo);
 }
 
 /* --- SIDEBAR (Menú Lateral) --- */
@@ -411,4 +415,3 @@ body {
 .grupo-campo {
     margin-bottom: 20px;
 }
-
