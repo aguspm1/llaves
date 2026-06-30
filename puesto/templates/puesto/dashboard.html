@@ -1,0 +1,99 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Recepción | Control de Llaves</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+</head>
+<body>
+
+    <nav class="sidebar">
+        <div class="sidebar-superior">
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
+                <a href="#">Llaves Entregadas</a>
+                
+                {% if user.es_admin %}
+                <a href="#">Autorizados</a>
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'exportar_pdf' %}">Exportar PDF</a>
+
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            
+            <form action="{% url 'logout' %}" method="POST" style="margin-top: 16px;">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        
+        <div class="barra-escaner">
+            <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código..." autofocus>
+        </div>
+
+        <div class="tablero-grid">
+            <section class="seccion-llaves">
+                <h3>Disponibles ({{ disponibles|length }})</h3>
+                <div class="grilla-tarjetas">
+                    {% for llave in disponibles %}
+                    <div class="tarjeta-llave disponible">
+                        <h4>{{ llave.oficina.nombre }}</h4>
+                        <span class="badge">Disponible</span>
+                    </div>
+                    {% empty %}
+                    <p class="mensaje-vacio">No hay llaves disponibles.</p>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="seccion-llaves">
+                <h3>En Uso ({{ en_uso|length }})</h3>
+                <div class="grilla-tarjetas">
+                    {% for llave in en_uso %}
+                    <div class="tarjeta-llave en-uso">
+                        <h4>{{ llave.oficina.nombre }}</h4>
+                        <span class="badge">En Uso</span>
+                    </div>
+                    {% empty %}
+                    <p class="mensaje-vacio">No hay llaves entregadas.</p>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+    </main>
+<div id="modal-nfc" class="modal-overlay ">
+    <div class="modal-contenido">
+        
+        <div class="modal-cabecera oculto">
+            <h3 id="modal-titulo">Retiro de Llave</h3>
+            <span id="modal-subtitulo" class="badge">Sala de Máquinas</span>
+        </div>
+        
+        <div class="modal-cuerpo">
+            <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado.</p>
+            <input type="text" id="input-autorizado" placeholder="Ej: 12345" autocomplete="off">
+            <p id="modal-error" class="mensaje-error oculto">El legajo ingresado no existe.</p>
+        </div>
+        
+        <div class="modal-pie">
+            <button type="button" class="btn-secundario" id="btn-cancelar">Cancelar</button>
+            <button type="button" class="btn-primario" id="btn-confirmar">Confirmar</button>
+        </div>
+        
+    </div>
+</div>
+</body>
+</html>
+<script src="{% static 'puesto/js/escaner.js' %}"></script>

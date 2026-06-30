@@ -1,0 +1,26 @@
+from django.urls import path
+from django.contrib.auth.views import LoginView, LogoutView
+from . import views
+
+urlpatterns = [
+    path('login/', LoginView.as_view(template_name='puesto/login.html'), name='login'),
+    path('logout/', LogoutView.as_view(next_page='login'), name='logout'),
+    # Dashboard y Selección de Puesto
+    path('', views.dashboard_guardia, name='dashboard'),
+    path('seleccionar-puesto/', views.seleccionar_puesto, name='seleccionar_puesto'),
+    
+    # API para NFC
+    path('api/procesar-nfc/', views.procesar_nfc, name='procesar_nfc'),
+    path('api/confirmar-retiro/', views.confirmar_retiro, name='confirmar_retiro'),
+    
+    # Gestión de Usuarios (Admin)
+    path('registrar-usuario/', views.registrar_usuario, name='registrar_usuario'),
+    
+    # Gestión de Autorizados (Admin)
+    path('autorizados/', views.gestion_autorizados, name='gestion_autorizados'),
+    path('autorizados/archivar/<int:autorizado_id>/', views.archivar_autorizado, name='archivar_autorizado'),
+    
+    # Reportes PDF
+    path('filtros-reporte/', views.filtros_reporte, name='filtros_reporte'),
+    path('exportar-historial/', views.exportar_historial_pdf, name='exportar_pdf'),
+]

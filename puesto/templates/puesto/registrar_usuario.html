@@ -1,0 +1,30 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Alta de Usuarios | Administración</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+</head>
+<body>
+
+    <main class="contenido-principal">
+        <div class="contenedor-formulario">
+            <h2>Crear Nuevo Agente / Admin</h2>
+            <p style="color: #64748b; margin-bottom: 24px;">Complete los datos para dar de alta a un nuevo operador en el sistema.</p>
+            
+            <form method="POST">
+                {% csrf_token %} 
+                
+                {{ form.as_p }} 
+                
+                <div style="display: flex; gap: 16px; margin-top: 32px;">
+                    <a href="/" class="btn-secundario" style="text-decoration: none; text-align: center; flex: 1;">Cancelar</a>
+                    <button type="submit" class="btn-primario" style="flex: 1;">Crear Usuario</button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+</body>
+</html>

@@ -1,0 +1,385 @@
+/* --- VARIABLES Y RESETEO --- */
+:root {
+    --color-sidebar: #7a2828; /* El rojo oscuro de tu diseño */
+    --color-sidebar-hover: #5e1c1c;
+    --color-fondo: #f4f6f8;
+    --color-texto: #333333;
+    --color-disponible: #10b981; /* Verde */
+    --color-en-uso: #f59e0b;     /* Naranja */
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+    display: grid;
+    /* Divide la pantalla: 280px para el menú, el resto para el contenido */
+    grid-template-columns: 280px 1fr; 
+    height: 100vh;
+    background-color: var(--color-fondo);
+}
+
+/* --- SIDEBAR (Menú Lateral) --- */
+.sidebar {
+    background-color: var(--color-sidebar);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between; /* Empuja un bloque arriba y otro abajo */
+    padding: 32px 24px;
+}
+
+.logo {
+    font-size: 24px;
+    margin-bottom: 48px;
+    letter-spacing: 1px;
+}
+
+.menu-links {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.menu-links a {
+    color: rgba(255, 255, 255, 0.8);
+    text-decoration: none;
+    font-weight: 500;
+    padding: 12px 16px;
+    border-radius: 8px;
+    transition: 0.2s;
+}
+
+.menu-links a:hover, .menu-links a.activo {
+    background-color: var(--color-sidebar-hover);
+    color: white;
+}
+
+.sidebar-inferior {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-top: 24px;
+}
+
+.btn-cerrar {
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    font-size: 15px;
+    transition: 0.2s;
+}
+
+.btn-cerrar:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+
+.usuario-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.usuario-info small {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* --- ÁREA PRINCIPAL --- */
+.contenido-principal {
+    padding: 40px;
+    overflow-y: auto; /* Permite hacer scroll si hay muchas llaves */
+}
+
+/* Barra del escáner */
+.barra-escaner input {
+    width: 100%;
+    padding: 24px;
+    font-size: 20px;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    margin-bottom: 40px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.barra-escaner input:focus {
+    border-color: var(--color-sidebar);
+}
+
+/* Grillas de Llaves */
+.tablero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr; /* Dos columnas gigantes: Disponibles y En Uso */
+    gap: 40px;
+}
+
+.grilla-tarjetas {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.tarjeta-llave {
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-left: 4px solid transparent;
+}
+
+.tarjeta-llave h4 {
+    color: var(--color-texto);
+    font-size: 16px;
+}
+
+.badge {
+    align-self: flex-start;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+/* Estados */
+.tarjeta-llave.disponible { border-left-color: var(--color-disponible); }
+.tarjeta-llave.disponible .badge { background-color: #d1fae5; color: #065f46; }
+
+.tarjeta-llave.en-uso { border-left-color: var(--color-en-uso); }
+.tarjeta-llave.en-uso .badge { background-color: #fef3c7; color: #92400e; }
+
+/* =========================================
+   MODAL FLOTANTE (Overlay y Contenido)
+========================================= */
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.6); /* Oscurece el fondo al 60% */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000; /* Asegura que tape absolutamente todo */
+    
+    /* Animación suave de aparición */
+    opacity: 1;
+    transition: opacity 0.2s ease;
+}
+
+/* Esta es la clase clave. Si el div la tiene, se vuelve invisible y no se puede clickear */
+.modal-overlay.oculto {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.modal-contenido {
+    background: white;
+    width: 100%;
+    max-width: 450px;
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+    
+    /* Efecto de que "cae" un poquito desde arriba */
+    transform: translateY(0);
+    transition: transform 0.3s ease;
+}
+
+.modal-overlay.oculto .modal-contenido {
+    transform: translateY(-20px);
+}
+
+/* --- ESTRUCTURA INTERNA DEL MODAL --- */
+
+.modal-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.modal-cabecera h3 {
+    color: var(--color-texto);
+    font-size: 20px;
+}
+
+.modal-cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.modal-cuerpo p {
+    color: #64748b;
+    font-size: 15px;
+}
+
+.modal-cuerpo input {
+    padding: 16px;
+    font-size: 18px;
+    border: 2px solid #e2e8f0;
+    border-radius: 8px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.modal-cuerpo input:focus {
+    border-color: var(--color-sidebar); /* Usa el rojo institucional */
+}
+
+/* Estilos para alertas de error */
+.mensaje-error {
+    color: #ef4444 !important;
+    font-size: 14px !important;
+    font-weight: 500;
+    margin-top: -8px;
+}
+
+/* --- BOTONES --- */
+
+.modal-pie {
+    display: flex;
+    justify-content: flex-end; /* Tira los botones hacia la derecha */
+    gap: 12px;
+}
+
+.modal-pie button {
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 15px;
+    cursor: pointer;
+    border: none;
+    transition: background-color 0.2s;
+}
+
+.btn-secundario {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+.btn-secundario:hover {
+    background-color: #e2e8f0;
+}
+
+.btn-primario {
+    background-color: var(--color-sidebar);
+    color: white;
+}
+
+.btn-primario:hover {
+    background-color: var(--color-sidebar-hover);
+}
+
+/* =========================================
+   PANTALLAS DE LOGIN Y REGISTRO
+========================================= */
+
+/* --- Layout exclusivo para el Login --- */
+.layout-login {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background-color: var(--color-sidebar);
+    margin: 0;
+    /* Sobreescribe el display: grid del body general */
+    display: flex !important; 
+}
+
+.login-caja {
+    background: white;
+    padding: 40px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+}
+
+.login-caja h2 {
+    color: var(--color-texto);
+    margin-bottom: 8px;
+}
+
+.login-caja p {
+    color: #64748b;
+    margin-bottom: 32px;
+    font-size: 14px;
+}
+
+.input-login {
+    width: 100%;
+    padding: 14px;
+    margin-bottom: 16px;
+    border: 2px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: 16px;
+    outline: none;
+    transition: 0.2s;
+}
+
+.input-login:focus {
+    border-color: var(--color-sidebar);
+}
+
+.btn-login {
+    width: 100%;
+    padding: 14px;
+    background-color: var(--color-sidebar);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.btn-login:hover {
+    background-color: var(--color-sidebar-hover);
+}
+
+/* --- Formulario de Registro (Admin) --- */
+.contenedor-formulario {
+    max-width: 500px;
+    margin: 40px auto;
+    background: white;
+    padding: 32px;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+}
+
+.input-formulario {
+    width: 100%;
+    padding: 12px;
+    margin-top: 8px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    font-family: inherit;
+}
+
+.grupo-campo {
+    margin-bottom: 20px;
+}
+

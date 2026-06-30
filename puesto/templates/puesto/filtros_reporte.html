@@ -1,0 +1,37 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Exportar Reporte</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+</head>
+<body>
+    <main class="contenido-principal" style="display: flex; justify-content: center; align-items: center; height: 100vh;">
+        
+        <div class="contenedor-formulario" style="width: 100%; max-width: 400px; text-align: center;">
+            <h2>Filtros del Reporte</h2>
+            <p style="color: #64748b; margin-bottom: 24px;">Seleccione el rango de fechas a exportar.</p>
+            
+            <form action="{% url 'exportar_pdf' %}" method="GET">
+                
+                <div style="text-align: left; margin-bottom: 16px;">
+                    <label>Desde Fecha:</label>
+                    <input type="date" name="fecha_inicio" class="input-formulario">
+                </div>
+
+                <div style="text-align: left; margin-bottom: 24px;">
+                    <label>Hasta Fecha:</label>
+                    <input type="date" name="fecha_fin" class="input-formulario">
+                </div>
+                
+                <div style="display: flex; gap: 16px;">
+                    <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; flex: 1; padding: 12px;">Volver</a>
+                    <button type="submit" class="btn-primario" style="flex: 1;">Descargar PDF</button>
+                </div>
+            </form>
+        </div>
+
+    </main>
+</body>
+</html>

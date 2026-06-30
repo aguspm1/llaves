@@ -1,0 +1,42 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Historial de Llaves</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/reporte.css' %}">
+</head>
+<body>
+
+    <h1>Auditoría: Historial de Movimiento de Llaves</h1>
+    <div class="fecha-reporte">
+        Reporte generado el: {% now "d/m/Y H:i" %}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Oficina</th>
+                <th>Retiró (Autorizado)</th>
+                <th>Fecha y Hora Retiro</th>
+                <th>Agente Entrega</th>
+                <th>Fecha Devolución</th>
+                <th>Agente Recibe</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mov in movimientos %}
+            <tr>
+                <td>{{ mov.llave.oficina.nombre }}</td>
+                <td>{{ mov.autorizado }}</td>
+                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                <td>{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
+                <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</body>
+</html>
