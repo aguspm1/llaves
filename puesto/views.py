@@ -112,6 +112,8 @@ def dashboard_guardia(request):
 
 @csrf_exempt
 def procesar_nfc(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
         try:
             data = json.loads(request.body)
@@ -134,19 +136,57 @@ def procesar_nfc(request):
     return JsonResponse({'status': 'error', 'mensaje': 'Método no permitido'}, status=405)
 
 @csrf_exempt
+def buscar_autorizado(request):
+    """Busca un Autorizado por legajo o DNI para mostrarlo en el modal antes de confirmar."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
+
+    identificador = (request.GET.get('identificador') or '').strip()
+    if not identificador:
+        return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un legajo o DNI'})
+
+    autorizado = Autorizado.objects.filter(legajo=identificador, activo=True).first() or \
+                 Autorizado.objects.filter(dni=identificador, activo=True).first()
+
+    if not autorizado:
+        return JsonResponse({'status': 'error', 'mensaje': 'No existe un autorizado activo con ese legajo/DNI'})
+
+    return JsonResponse({
+        'status': 'success',
+        'id': autorizado.id,
+        'nombre_completo': autorizado.nombre_completo,
+        'tipo': autorizado.get_tipo_display(),
+        'tipo_codigo': autorizado.tipo,
+        'oficina': autorizado.oficina.nombre if autorizado.oficina else None,
+    })
+
+@csrf_exempt
 def confirmar_retiro(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
         try:
             data = json.loads(request.body)
             codigo = data.get('codigo_nfc')
+            autorizado_id = data.get('autorizado_id')
             identificador = data.get('identificador')
             llave = Llave.objects.get(codigo_nfc=codigo)
-            
-            autorizado = Autorizado.objects.filter(legajo=identificador, activo=True).first() or \
-                         Autorizado.objects.filter(dni=identificador, activo=True).first()
+
+            if autorizado_id:
+                autorizado = Autorizado.objects.filter(id=autorizado_id, activo=True).first()
+            else:
+                autorizado = Autorizado.objects.filter(legajo=identificador, activo=True).first() or \
+                             Autorizado.objects.filter(dni=identificador, activo=True).first()
             
             if not autorizado:
                 return JsonResponse({'status': 'error', 'mensaje': 'Autorizado no encontrado'})
+
+            # El Personal de Oficina solo puede retirar la llave de SU oficina
+            if autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
+                return JsonResponse({
+                    'status': 'error',
+                    'mensaje': f'{autorizado.nombre_completo} pertenece a {autorizado.oficina.nombre} y no puede retirar esta llave.'
+                })
 
             RegistroMovimiento.objects.create(llave=llave, autorizado=autorizado, agente_entrega=request.user)
             llave.estado = 'En Uso'
@@ -157,6 +197,8 @@ def confirmar_retiro(request):
             return JsonResponse({
                 'status': 'success', 
                 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'),
+                'autorizado_id': autorizado.id,
+                'autorizado_nombre': autorizado.nombre_completo,
                 'mensaje': 'Retiro registrado'
             })
         except Exception as e:
@@ -165,14 +207,31 @@ def confirmar_retiro(request):
 
 
 # ==========================================
-# 5. VISTAS DE REPORTES (PDF)
+# 5. VISTAS DE HISTORIAL Y REPORTES (PDF)
 # ==========================================
 
 @login_required(login_url='login')
+def historial(request):
+    """Historial de movimientos. Accesible para administrativos y agentes de seguridad."""
+    movimientos = RegistroMovimiento.objects.select_related(
+        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe'
+    ).order_by('-fecha_retiro')
+
+    inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
+    if inicio: movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
+    if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
+
+    return render(request, 'puesto/historial.html', {
+        'movimientos': movimientos[:200],
+        'fecha_inicio': inicio or '',
+        'fecha_fin': fin or '',
+    })
+
+@user_passes_test(es_administrador, login_url='/')
 def filtros_reporte(request):
     return render(request, 'puesto/filtros_reporte.html')
 
-@login_required(login_url='login')
+@user_passes_test(es_administrador, login_url='/')
 def exportar_historial_pdf(request):
     movimientos = RegistroMovimiento.objects.all().order_by('-fecha_retiro')
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')

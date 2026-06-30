@@ -1,0 +1,28 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Seleccionar Puesto | Control de Llaves</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+</head>
+<body class="layout-login">
+
+    <div class="login-caja">
+        <h2>Seleccione su Puesto</h2>
+        <p>Elija el puesto de seguridad desde el cual va a operar.</p>
+
+        <form method="POST">
+            {% csrf_token %}
+            <select name="puesto_id" class="input-login" required>
+                <option value="" disabled selected>-- Seleccione un puesto --</option>
+                {% for puesto in puestos %}
+                <option value="{{ puesto.id }}">{{ puesto.nombre }} ({{ puesto.edificio.nombre }})</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn-login">Continuar</button>
+        </form>
+    </div>
+
+</body>
+</html>

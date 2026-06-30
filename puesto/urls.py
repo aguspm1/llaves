@@ -11,6 +11,7 @@ urlpatterns = [
     
     # API para NFC
     path('api/procesar-nfc/', views.procesar_nfc, name='procesar_nfc'),
+    path('api/buscar-autorizado/', views.buscar_autorizado, name='buscar_autorizado'),
     path('api/confirmar-retiro/', views.confirmar_retiro, name='confirmar_retiro'),
     
     # Gestión de Usuarios (Admin)
@@ -20,7 +21,10 @@ urlpatterns = [
     path('autorizados/', views.gestion_autorizados, name='gestion_autorizados'),
     path('autorizados/archivar/<int:autorizado_id>/', views.archivar_autorizado, name='archivar_autorizado'),
     
-    # Reportes PDF
+    # Historial (Admin y Agentes de Seguridad)
+    path('historial/', views.historial, name='historial'),
+
+    # Reportes PDF (solo Admin)
     path('filtros-reporte/', views.filtros_reporte, name='filtros_reporte'),
     path('exportar-historial/', views.exportar_historial_pdf, name='exportar_pdf'),
 ]

@@ -16,6 +16,7 @@
                     <th style="padding: 10px;">Nombre</th>
                     <th style="padding: 10px;">Identificación</th>
                     <th style="padding: 10px;">Perfil</th>
+                    <th style="padding: 10px;">Oficina</th>
                     <th style="padding: 10px;">Acción</th>
                 </tr>
                 {% for persona in autorizados %}
@@ -25,7 +26,10 @@
                         {% if persona.es_contratado %}DNI: {{ persona.dni }}{% else %}Legajo: {{ persona.legajo }}{% endif %}
                     </td>
                     <td style="padding: 10px; border-bottom: 1px solid #ccc;">
-                        {% if persona.es_maestranza %}Maestranza{% else %}Área{% endif %}
+                        {% if persona.es_maestranza %}Maestranza{% else %}{{ persona.get_tipo_display }}{% endif %}
+                    </td>
+                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">
+                        {{ persona.oficina.nombre|default:"Todas" }}
                     </td>
                     <td style="padding: 10px; border-bottom: 1px solid #ccc;">
                         <a href="{% url 'archivar_autorizado' persona.id %}" style="color: #ef4444; font-weight: bold; text-decoration: none;">Archivar</a>

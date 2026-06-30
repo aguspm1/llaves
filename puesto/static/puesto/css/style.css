@@ -255,6 +255,30 @@ body {
     margin-top: -8px;
 }
 
+.mensaje-error.oculto {
+    display: none;
+}
+
+/* Panel con los datos del autorizado encontrado al buscar legajo/DNI */
+.datos-autorizado {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.datos-autorizado.oculto {
+    display: none;
+}
+
+.datos-autorizado strong {
+    color: #166534;
+    font-size: 16px;
+}
+
 /* --- BOTONES --- */
 
 .modal-pie {
@@ -289,6 +313,11 @@ body {
 
 .btn-primario:hover {
     background-color: var(--color-sidebar-hover);
+}
+
+.btn-primario:disabled {
+    background-color: #cbd5e1;
+    cursor: not-allowed;
 }
 
 /* =========================================

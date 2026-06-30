@@ -24,9 +24,17 @@ class UsuarioManager(BaseUserManager):
         return self.create_user(dni, first_name, last_name, password, **extra_fields)
 
 class Usuario(AbstractUser):
+    TURNO_CHOICES = [
+        ('MANANA', 'Mañana'),
+        ('TARDE', 'Tarde'),
+        ('NOCHE', 'Noche'),
+    ]
+
     username = None 
     dni = models.CharField(max_length=20, unique=True)
+    legajo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     es_admin = models.BooleanField(default=False) # True = Administrativo, False = Agente
+    turno = models.CharField(max_length=20, choices=TURNO_CHOICES, blank=True, null=True)
     
     USERNAME_FIELD = 'dni'
     REQUIRED_FIELDS = ['first_name', 'last_name']
@@ -54,11 +62,24 @@ class Autorizado(models.Model):
     ]
     nombre_completo = models.CharField(max_length=150)
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES, default='PERSONAL')
+    oficina = models.ForeignKey(
+        Oficina, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='autorizados',
+        help_text='Oficina a la que pertenece (requerido para Personal de Oficina).'
+    )
     legajo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     dni = models.CharField(max_length=20, null=True, blank=True)
     activo = models.BooleanField(default=True)
 
     def __str__(self): return f"{self.nombre_completo} ({self.tipo})"
+
+    @property
+    def es_maestranza(self):
+        return self.tipo == 'MAESTRANZA'
+
+    @property
+    def es_contratado(self):
+        return self.tipo == 'EXTERNO'
 
 # --- 5. AUDITORÍA (Aquí queda registrado todo) ---
 class RegistroMovimiento(models.Model):

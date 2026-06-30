@@ -13,12 +13,12 @@
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
                 <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
-                <a href="#">Llaves Entregadas</a>
+                <a href="{% url 'historial' %}">Historial / Llaves Entregadas</a>
                 
                 {% if user.es_admin %}
-                <a href="#">Autorizados</a>
+                <a href="{% url 'gestion_autorizados' %}">Autorizados</a>
                 <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
-                <a href="{% url 'exportar_pdf' %}">Exportar PDF</a>
+                <a href="{% url 'filtros_reporte' %}">Exportar PDF</a>
 
                 {% endif %}
             </div>
@@ -73,23 +73,27 @@
             </section>
         </div>
     </main>
-<div id="modal-nfc" class="modal-overlay ">
+<div id="modal-nfc" class="modal-overlay oculto">
     <div class="modal-contenido">
         
-        <div class="modal-cabecera oculto">
+        <div class="modal-cabecera">
             <h3 id="modal-titulo">Retiro de Llave</h3>
             <span id="modal-subtitulo" class="badge">Sala de Máquinas</span>
         </div>
         
         <div class="modal-cuerpo">
-            <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado.</p>
+            <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado y presione Enter.</p>
             <input type="text" id="input-autorizado" placeholder="Ej: 12345" autocomplete="off">
             <p id="modal-error" class="mensaje-error oculto">El legajo ingresado no existe.</p>
+            <div id="datos-autorizado" class="datos-autorizado oculto">
+                <strong id="nombre-autorizado"></strong>
+                <span id="tipo-autorizado" class="badge"></span>
+            </div>
         </div>
         
         <div class="modal-pie">
             <button type="button" class="btn-secundario" id="btn-cancelar">Cancelar</button>
-            <button type="button" class="btn-primario" id="btn-confirmar">Confirmar</button>
+            <button type="button" class="btn-primario" id="btn-confirmar" disabled>Confirmar</button>
         </div>
         
     </div>

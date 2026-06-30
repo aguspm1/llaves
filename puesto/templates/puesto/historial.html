@@ -1,0 +1,60 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Historial de Movimientos | Control de Llaves</title>
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+</head>
+<body>
+
+    <main class="contenido-principal">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+            <h2>Historial de Movimientos</h2>
+            <div style="display: flex; gap: 12px;">
+                <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Volver al Tablero</a>
+                {% if user.es_admin %}
+                <a href="{% url 'filtros_reporte' %}" class="btn-primario" style="text-decoration: none; padding: 10px 16px;">Exportar PDF</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <form method="GET" style="display: flex; gap: 16px; align-items: flex-end; margin-bottom: 24px;">
+            <div>
+                <label>Desde:</label>
+                <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}" class="input-formulario">
+            </div>
+            <div>
+                <label>Hasta:</label>
+                <input type="date" name="fecha_fin" value="{{ fecha_fin }}" class="input-formulario">
+            </div>
+            <button type="submit" class="btn-primario">Filtrar</button>
+            <a href="{% url 'historial' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Limpiar</a>
+        </form>
+
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <tr style="background: var(--color-sidebar); color: white;">
+                <th style="padding: 10px;">Oficina</th>
+                <th style="padding: 10px;">Retiró</th>
+                <th style="padding: 10px;">Fecha y Hora Retiro</th>
+                <th style="padding: 10px;">Agente Entrega</th>
+                <th style="padding: 10px;">Fecha Devolución</th>
+                <th style="padding: 10px;">Agente Recibe</th>
+            </tr>
+            {% for mov in movimientos %}
+            <tr>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.llave.oficina.nombre }}</td>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.autorizado.nombre_completo }}</td>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
+                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="mensaje-vacio" style="padding: 20px;">No hay movimientos registrados.</td></tr>
+            {% endfor %}
+        </table>
+    </main>
+
+</body>
+</html>
