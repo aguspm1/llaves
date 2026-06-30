@@ -7,24 +7,47 @@
     <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
 </head>
 <body>
-
     <main class="contenido-principal">
-        <div class="contenedor-formulario">
-            <h2>Crear Nuevo Agente / Admin</h2>
-            <p style="color: #64748b; margin-bottom: 24px;">Complete los datos para dar de alta a un nuevo operador en el sistema.</p>
+        <div class="contenedor-formulario" style="max-width: 600px; margin: 40px auto;">
+            <h2 style="margin-bottom: 8px;">Crear Nuevo Usuario</h2>
+            <p style="color: #64748b; margin-bottom: 24px;">La contraseña por defecto será el DNI ingresado.</p>
             
             <form method="POST">
                 {% csrf_token %} 
                 
-                {{ form.as_p }} 
+                <div class="campo-form"><label>Rol del Usuario:</label> {{ form.rol }}</div>
+                <div class="campo-form"><label>Nombre:</label> {{ form.first_name }}</div>
+                <div class="campo-form"><label>Apellido:</label> {{ form.last_name }}</div>
+                <div class="campo-form"><label>DNI:</label> {{ form.dni }}</div>
+                <div class="campo-form" id="caja-legajo"><label>Legajo:</label> {{ form.legajo }} <span class="error">{{ form.legajo.errors }}</span></div>
+                <div class="campo-form" id="caja-turno"><label>Turno:</label> {{ form.turno }} <span class="error">{{ form.turno.errors }}</span></div>
                 
                 <div style="display: flex; gap: 16px; margin-top: 32px;">
-                    <a href="/" class="btn-secundario" style="text-decoration: none; text-align: center; flex: 1;">Cancelar</a>
+                    <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; text-align: center; flex: 1; padding: 12px;">Cancelar</a>
                     <button type="submit" class="btn-primario" style="flex: 1;">Crear Usuario</button>
                 </div>
             </form>
         </div>
     </main>
 
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const rolSelect = document.getElementById('id_rol');
+            const cajaLegajo = document.getElementById('caja-legajo');
+            const cajaTurno = document.getElementById('caja-turno');
+
+            function ajustarCampos() {
+                if (rolSelect.value === 'ADMIN') {
+                    cajaLegajo.style.display = 'none';
+                    cajaTurno.style.display = 'none';
+                } else {
+                    cajaLegajo.style.display = 'block';
+                    cajaTurno.style.display = 'block';
+                }
+            }
+            rolSelect.addEventListener('change', ajustarCampos);
+            ajustarCampos(); // Ejecutar al inicio
+        });
+    </script>
 </body>
 </html>

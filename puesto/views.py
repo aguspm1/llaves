@@ -19,7 +19,7 @@ from django.template.loader import get_template
 from django.contrib.staticfiles import finders
 
 from .models import Llave, Autorizado, RegistroMovimiento, PuestoSeguridad
-from .forms import RegistroUsuarioForm, AutorizadoForm
+from .forms import RegistroUsuarioForm, AutorizadoForm, EdificioForm, OficinaForm, PuestoForm, LlaveForm
 
 
 # ==========================================
@@ -245,3 +245,32 @@ def exportar_historial_pdf(request):
     
     pisa_status = pisa.CreatePDF(html, dest=response, link_callback=link_callback)
     return response if not pisa_status.err else HttpResponse('Error al generar PDF')
+
+@user_passes_test(es_administrador, login_url='/')
+def configuracion_sistema(request):
+    if request.method == 'POST':
+        # Detectamos qué botón se presionó usando el atributo 'name' del submit
+        if 'crear_edificio' in request.POST:
+            form = EdificioForm(request.POST)
+            if form.is_valid(): form.save()
+        elif 'crear_oficina' in request.POST:
+            form = OficinaForm(request.POST)
+            if form.is_valid(): form.save()
+        elif 'crear_puesto' in request.POST:
+            form = PuestoForm(request.POST)
+            if form.is_valid(): form.save()
+        elif 'crear_llave' in request.POST:
+            form = LlaveForm(request.POST)
+            if form.is_valid(): form.save()
+            
+        return redirect('configuracion_sistema')
+
+    contexto = {
+        'form_edificio': EdificioForm(),
+        'form_oficina': OficinaForm(),
+        'form_puesto': PuestoForm(),
+        'form_llave': LlaveForm(),
+        'oficinas': Oficina.objects.all().select_related('edificio'),
+        'llaves': Llave.objects.all().select_related('oficina'),
+    }
+    return render(request, 'puesto/configuracion.html', contexto)

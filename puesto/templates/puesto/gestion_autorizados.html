@@ -5,51 +5,92 @@
     <meta charset="UTF-8">
     <title>Gestión de Autorizados</title>
     <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+    <style>
+        .campo-form { margin-bottom: 15px; }
+        .campo-form label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
+        .errorlist { color: #ef4444; list-style: none; padding: 0; font-size: 13px; margin-top: 4px; }
+    </style>
 </head>
 <body>
     <main class="contenido-principal" style="display: grid; grid-template-columns: 2fr 1fr; gap: 40px;">
         
         <section>
-            <h2>Autorizados Activos</h2>
-            <table style="width: 100%; text-align: left; margin-top: 20px;">
+            <h2>Directorio de Autorizados</h2>
+            <table style="width: 100%; text-align: left; margin-top: 20px; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
                 <tr style="background: var(--color-sidebar); color: white;">
-                    <th style="padding: 10px;">Nombre</th>
-                    <th style="padding: 10px;">Identificación</th>
-                    <th style="padding: 10px;">Perfil</th>
-                    <th style="padding: 10px;">Oficina</th>
-                    <th style="padding: 10px;">Acción</th>
+                    <th style="padding: 12px 16px;">Nombre</th>
+                    <th style="padding: 12px 16px;">Identificación</th>
+                    <th style="padding: 12px 16px;">Perfil</th>
+                    <th style="padding: 12px 16px;">Oficina</th>
+                    <th style="padding: 12px 16px;">Acción</th>
                 </tr>
                 {% for persona in autorizados %}
                 <tr>
-                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ persona.nombre_completo }}</td>
-                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">{{ persona.nombre_completo }}</td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
                         {% if persona.es_contratado %}DNI: {{ persona.dni }}{% else %}Legajo: {{ persona.legajo }}{% endif %}
                     </td>
-                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">
-                        {% if persona.es_maestranza %}Maestranza{% else %}{{ persona.get_tipo_display }}{% endif %}
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        {% if persona.es_maestranza %}<span class="badge" style="background: #eab308;">Maestranza</span>
+                        {% elif persona.es_contratado %}<span class="badge" style="background: #94a3b8;">Externo</span>
+                        {% else %}<span class="badge" style="background: #3b82f6;">Personal</span>{% endif %}
                     </td>
-                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">
-                        {{ persona.oficina.nombre|default:"Todas" }}
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        {{ persona.oficina.nombre|default:"-" }}
                     </td>
-                    <td style="padding: 10px; border-bottom: 1px solid #ccc;">
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
                         <a href="{% url 'archivar_autorizado' persona.id %}" style="color: #ef4444; font-weight: bold; text-decoration: none;">Archivar</a>
                     </td>
                 </tr>
                 {% endfor %}
             </table>
             <br>
-            <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none;">Volver al Tablero</a>
+            <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Volver al Tablero</a>
         </section>
 
-        <section class="contenedor-formulario" style="margin: 0;">
-            <h3>Nuevo Autorizado</h3>
+        <section class="contenedor-formulario" style="margin: 0; align-self: start;">
+            <h3 style="margin-bottom: 20px;">Nuevo Autorizado</h3>
             <form method="POST">
                 {% csrf_token %}
-                {{ form.as_p }}
-                <button type="submit" class="btn-primario" style="width: 100%; margin-top: 20px;">Guardar Autorizado</button>
+                
+                <div class="campo-form"><label>Nombre y Apellido:</label> {{ form.nombre_completo }} {{ form.nombre_completo.errors }}</div>
+                <div class="campo-form"><label>Tipo de Vínculo:</label> {{ form.tipo }} {{ form.tipo.errors }}</div>
+                <div class="campo-form" id="caja-oficina"><label>Oficina Asignada:</label> {{ form.oficina }} {{ form.oficina.errors }}</div>
+                <div class="campo-form" id="caja-legajo"><label>Número de Legajo:</label> {{ form.legajo }} {{ form.legajo.errors }}</div>
+                <div class="campo-form" id="caja-dni"><label>Número de DNI:</label> {{ form.dni }} {{ form.dni.errors }}</div>
+
+                <button type="submit" class="btn-primario" style="width: 100%; margin-top: 10px;">Guardar Autorizado</button>
             </form>
         </section>
 
     </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const tipoSelect = document.getElementById('id_tipo');
+            const cajaOficina = document.getElementById('caja-oficina');
+            const cajaLegajo = document.getElementById('caja-legajo');
+            const cajaDni = document.getElementById('caja-dni');
+
+            function ajustarCampos() {
+                const tipo = tipoSelect.value;
+                
+                // Oficina solo para personal
+                cajaOficina.style.display = (tipo === 'PERSONAL') ? 'block' : 'none';
+
+                // Legajo vs DNI
+                if (tipo === 'EXTERNO') {
+                    cajaLegajo.style.display = 'none';
+                    cajaDni.style.display = 'block';
+                } else {
+                    cajaLegajo.style.display = 'block';
+                    cajaDni.style.display = 'none';
+                }
+            }
+
+            tipoSelect.addEventListener('change', ajustarCampos);
+            ajustarCampos(); // Ejecutar al inicio
+        });
+    </script>
 </body>
 </html>
