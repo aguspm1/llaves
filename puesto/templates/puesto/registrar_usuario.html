@@ -3,31 +3,72 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Alta de Usuarios | Administración</title>
+    <title>Gestión de Usuarios | Administración</title>
     <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+    <style>
+        .campo-form { margin-bottom: 15px; }
+        .campo-form label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
+        .errorlist { color: #ef4444; list-style: none; padding: 0; font-size: 13px; margin-top: 4px; }
+    </style>
 </head>
 <body>
-    <main class="contenido-principal">
-        <div class="contenedor-formulario" style="max-width: 600px; margin: 40px auto;">
-            <h2 style="margin-bottom: 8px;">Crear Nuevo Usuario</h2>
-            <p style="color: #64748b; margin-bottom: 24px;">La contraseña por defecto será el DNI ingresado.</p>
+    <main class="contenido-principal" style="display: grid; grid-template-columns: 2fr 1fr; gap: 40px;">
+        
+        <section>
+            <h2>Directorio del Personal (Sistema)</h2>
+            <table style="width: 100%; text-align: left; margin-top: 20px; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                <tr style="background: var(--color-sidebar); color: white;">
+                    <th style="padding: 12px 16px;">Nombre</th>
+                    <th style="padding: 12px 16px;">DNI / Legajo</th>
+                    <th style="padding: 12px 16px;">Rol</th>
+                    <th style="padding: 12px 16px;">Turno</th>
+                    <th style="padding: 12px 16px;">Acción</th>
+                </tr>
+                {% for persona in usuarios %}
+                <tr>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">{{ persona.last_name }}, {{ persona.first_name }}</td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        DNI: {{ persona.dni }}<br>
+                        <small style="color: #64748b;">{% if persona.legajo %}Leg: {{ persona.legajo }}{% endif %}</small>
+                    </td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        {% if persona.es_admin %}<span class="badge" style="background: #eab308;">Admin</span>
+                        {% else %}<span class="badge" style="background: #3b82f6;">Agente</span>{% endif %}
+                    </td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        {{ persona.get_turno_display|default:"-" }}
+                    </td>
+                    <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
+                        <a href="{% url 'editar_usuario' persona.id %}" style="color: #3b82f6; font-weight: bold; text-decoration: none; margin-right: 15px;">Editar</a>
+                        {% if request.user.id != persona.id %}
+                        <a href="{% url 'archivar_usuario' persona.id %}" style="color: #ef4444; font-weight: bold; text-decoration: none;" onclick="return confirm('¿Seguro que desea archivar a este usuario? Ya no podrá iniciar sesión.');">Archivar</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+            <br>
+            <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Volver al Tablero</a>
+        </section>
+
+        <section class="contenedor-formulario" style="margin: 0; align-self: start;">
+            <h3 style="margin-bottom: 8px;">Nuevo Usuario</h3>
+            <p style="color: #64748b; margin-bottom: 24px; font-size: 13px;">La contraseña inicial será su DNI.</p>
             
             <form method="POST">
                 {% csrf_token %} 
                 
                 <div class="campo-form"><label>Rol del Usuario:</label> {{ form.rol }}</div>
-                <div class="campo-form"><label>Nombre:</label> {{ form.first_name }}</div>
-                <div class="campo-form"><label>Apellido:</label> {{ form.last_name }}</div>
-                <div class="campo-form"><label>DNI:</label> {{ form.dni }}</div>
+                <div class="campo-form"><label>Nombre:</label> {{ form.first_name }} {{ form.first_name.errors }}</div>
+                <div class="campo-form"><label>Apellido:</label> {{ form.last_name }} {{ form.last_name.errors }}</div>
+                <div class="campo-form"><label>DNI:</label> {{ form.dni }} {{ form.dni.errors }}</div>
                 <div class="campo-form" id="caja-legajo"><label>Legajo:</label> {{ form.legajo }} <span class="error">{{ form.legajo.errors }}</span></div>
                 <div class="campo-form" id="caja-turno"><label>Turno:</label> {{ form.turno }} <span class="error">{{ form.turno.errors }}</span></div>
                 
-                <div style="display: flex; gap: 16px; margin-top: 32px;">
-                    <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; text-align: center; flex: 1; padding: 12px;">Cancelar</a>
-                    <button type="submit" class="btn-primario" style="flex: 1;">Crear Usuario</button>
-                </div>
+                <button type="submit" class="btn-primario" style="width: 100%; margin-top: 10px;">Guardar Usuario</button>
             </form>
-        </div>
+        </section>
+
     </main>
 
     <script>
@@ -46,7 +87,7 @@
                 }
             }
             rolSelect.addEventListener('change', ajustarCampos);
-            ajustarCampos(); // Ejecutar al inicio
+            ajustarCampos(); 
         });
     </script>
 </body>

@@ -14,6 +14,11 @@
 
         <form method="POST">
             {% csrf_token %}
+            {% if form.errors %}
+                <div style="background: #fee2e2; color: #ef4444; padding: 12px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; text-align: center; border: 1px solid #f87171;">
+                    El documento o la contraseña son incorrectos, o el usuario fue archivado.
+                </div>
+            {% endif %}
             <input type="text" name="username" class="input-login" placeholder="Número de Documento" required autofocus>
             <input type="password" name="password" class="input-login" placeholder="Contraseña" required>
             <button type="submit" class="btn-login">Ingresar al Sistema</button>

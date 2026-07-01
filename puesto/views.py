@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.template.loader import get_template
 from django.contrib.staticfiles import finders
 
-from .models import Llave, Autorizado, RegistroMovimiento, PuestoSeguridad, Oficina, Edificio
+from .models import Llave, Autorizado, RegistroMovimiento, PuestoSeguridad, Oficina, Edificio, Usuario
 from .forms import RegistroUsuarioForm, AutorizadoForm, EdificioForm, OficinaForm, PuestoForm, LlaveForm
 
 
@@ -44,14 +44,42 @@ def link_callback(uri, rel):
 
 @user_passes_test(es_administrador, login_url='/')
 def registrar_usuario(request):
+    # Traemos solo a los usuarios activos
+    usuarios = Usuario.objects.filter(is_active=True).order_by('last_name')
     if request.method == 'POST':
         form = RegistroUsuarioForm(request.POST)
         if form.is_valid():
             form.save()
-            return redirect('dashboard')
+            return redirect('registrar_usuario') # Redirigimos aquí mismo para ver el cambio
     else:
         form = RegistroUsuarioForm()
-    return render(request, 'puesto/registrar_usuario.html', {'form': form})
+    return render(request, 'puesto/registrar_usuario.html', {'form': form, 'usuarios': usuarios})
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_usuario(request, id):
+    registro = get_object_or_404(Usuario, id=id)
+    if request.method == 'POST':
+        form = RegistroUsuarioForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('registrar_usuario')
+    else:
+        # Pre-seleccionamos el rol correcto en el desplegable
+        initial_rol = 'ADMIN' if registro.es_admin else 'AGENTE'
+        form = RegistroUsuarioForm(instance=registro, initial={'rol': initial_rol})
+        
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form, 
+        'titulo': 'Editar Usuario', 
+        'url_volver': 'registrar_usuario'
+    })
+
+@user_passes_test(es_administrador, login_url='/')
+def archivar_usuario(request, user_id):
+    usuario = get_object_or_404(Usuario, id=user_id)
+    usuario.is_active = False # Lo desactivamos para que no pueda loguearse
+    usuario.save()
+    return redirect('registrar_usuario')
 
 @user_passes_test(es_administrador, login_url='/')
 def gestion_autorizados(request):
@@ -123,14 +151,17 @@ def procesar_nfc(request):
             if llave.estado == 'Disponible':
                 return JsonResponse({'status': 'success', 'action': 'retiro_pendiente', 'sector': llave.oficina.nombre})
             else:
-                llave.estado = 'Disponible'
-                llave.save()
+                # Buscamos quién tiene la llave
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
-                if movimiento:
-                    movimiento.fecha_devolucion = timezone.now()
-                    movimiento.agente_recibe = request.user if not request.user.is_anonymous else None
-                    movimiento.save()
-                return JsonResponse({'status': 'success', 'action': 'devolucion_completada', 'sector': llave.oficina.nombre})
+                quien_la_tenia = movimiento.autorizado.nombre_completo if movimiento else "Desconocido"
+                
+                # Ahora NO la devolvemos automáticamente, pedimos confirmación
+                return JsonResponse({
+                    'status': 'success', 
+                    'action': 'devolucion_pendiente', 
+                    'sector': llave.oficina.nombre,
+                    'autorizado_previo': quien_la_tenia
+                })
         except Llave.DoesNotExist:
             return JsonResponse({'status': 'error', 'mensaje': 'Llave no reconocida'})
     return JsonResponse({'status': 'error', 'mensaje': 'Método no permitido'}, status=405)
@@ -172,6 +203,7 @@ def confirmar_retiro(request):
             identificador = data.get('identificador')
             llave = Llave.objects.get(codigo_nfc=codigo)
 
+            # Buscamos al autorizado que acaban de escanear
             if autorizado_id:
                 autorizado = Autorizado.objects.filter(id=autorizado_id, activo=True).first()
             else:
@@ -181,7 +213,28 @@ def confirmar_retiro(request):
             if not autorizado:
                 return JsonResponse({'status': 'error', 'mensaje': 'Autorizado no encontrado'})
 
-            # El Personal de Oficina solo puede retirar la llave de SU oficina
+            # --- NUEVA LÓGICA DE DEVOLUCIÓN ---
+            if llave.estado == 'En Uso':
+                movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
+                if movimiento:
+                    # REGLA DE NEGOCIO: Validar que el que devuelve sea el mismo que retiró
+                    if movimiento.autorizado.id != autorizado.id:
+                        return JsonResponse({
+                            'status': 'error', 
+                            'mensaje': f'La llave fue retirada por {movimiento.autorizado.nombre_completo}. No puede ser devuelta por {autorizado.nombre_completo}.'
+                        })
+                    
+                    movimiento.fecha_devolucion = timezone.now()
+                    movimiento.agente_recibe = request.user
+                    movimiento.save()
+                    
+                    llave.estado = 'Disponible'
+                    llave.save()
+                    # Mantenemos el soporte de ráfaga para Maestranza en la devolución
+                    return JsonResponse({'status': 'success', 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 'autorizado_nombre': autorizado.nombre_completo, 'mensaje': 'Devolución confirmada'})
+                return JsonResponse({'status': 'error', 'mensaje': 'No hay retiro previo activo'})
+
+            # --- LÓGICA DE RETIRO (La que ya tenías) ---
             if autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
                 return JsonResponse({
                     'status': 'error',
@@ -192,8 +245,6 @@ def confirmar_retiro(request):
             llave.estado = 'En Uso'
             llave.save()
 
-            # --- LA CLAVE ESTÁ AQUÍ ---
-            # Devolvemos 'es_maestranza' para que el JS sepa si dejar abierto el modal
             return JsonResponse({
                 'status': 'success', 
                 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'),

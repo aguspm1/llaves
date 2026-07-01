@@ -48,7 +48,11 @@ class RegistroUsuarioForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        user.set_password(user.dni)
+        
+        # Solo seteamos la contraseña si es un usuario NUEVO (no tiene ID todavía)
+        if not user.pk:
+            user.set_password(user.dni)
+            
         user.es_admin = (self.cleaned_data.get('rol') == 'ADMIN')
         user.is_staff = user.es_admin
         if commit:

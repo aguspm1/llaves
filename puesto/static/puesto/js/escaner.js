@@ -9,19 +9,18 @@ const nombreAutorizado = document.getElementById('nombre-autorizado');
 const tipoAutorizado = document.getElementById('tipo-autorizado');
 const btnCancelar = document.getElementById('btn-cancelar');
 const btnConfirmar = document.getElementById('btn-confirmar');
+const modalMensaje = document.getElementById('modal-mensaje');
 
 let llaveActiva = "";
-let autorizadoValidado = null;   // {id, nombre_completo, tipo, tipo_codigo} ya confirmado por buscar_autorizado
-let maestranzaActiva = null;     // Recuerda al autorizado de Maestranza para encadenar varias llaves
+let autorizadoValidado = null;   
+let maestranzaActiva = null;     
 
-// 1. Mantenemos el foco en el escáner principal
 document.addEventListener('click', (e) => {
     if (modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar') {
         inputNfc.focus();
     }
 });
 
-// 2. Escuchamos el escaneo
 inputNfc.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         e.preventDefault();
@@ -34,7 +33,6 @@ inputNfc.addEventListener('keydown', function(e) {
     }
 });
 
-// 3. Comunicación con Django usando Fetch
 function procesarEscaneoNFC(codigo) {
     fetch('/api/procesar-nfc/', {
         method: 'POST',
@@ -49,26 +47,29 @@ function procesarEscaneoNFC(codigo) {
             modalSubtitulo.textContent = data.sector;
             limpiarValidacion();
 
+            // Configuramos los textos según la acción
             if (data.action === 'retiro_pendiente') {
                 modalTitulo.textContent = 'Retiro de Llave';
-                inputAutorizado.style.display = 'block';
-                inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
-
-                if (maestranzaActiva) {
-                    // Encadenamos: ya sabemos quién es, no hace falta volver a tipear ni buscar
-                    inputAutorizado.value = maestranzaActiva.identificador;
-                    mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
-                }
-            } else if (data.action === 'devolucion_completada') {
+                modalMensaje.textContent = 'Ingrese el Legajo o DNI del autorizado y presione Enter.';
+            } else if (data.action === 'devolucion_pendiente') {
                 modalTitulo.textContent = 'Devolución de Llave';
-                inputAutorizado.style.display = 'none'; 
-                btnConfirmar.disabled = false; // En devolución no se requiere autorizado
+                modalMensaje.textContent = 'A cargo de: ' + data.autorizado_previo + '. Ingrese el legajo para confirmar la devolución.';
+            }
+
+            // Exigimos el legajo en ambos casos
+            inputAutorizado.style.display = 'block';
+            inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
+
+            // Si es maestranza y ya sabemos quién es, autocompletamos
+            if (maestranzaActiva) {
+                inputAutorizado.value = maestranzaActiva.identificador;
+                mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
             }
 
             modal.classList.remove('oculto');
             
             setTimeout(() => {
-                if (data.action === 'retiro_pendiente') {
+                if (btnConfirmar.disabled) {
                     inputAutorizado.focus();
                 } else {
                     btnConfirmar.focus();
@@ -82,7 +83,6 @@ function procesarEscaneoNFC(codigo) {
     .catch(error => console.error('Error de conexión:', error));
 }
 
-// 4. Buscar al autorizado por legajo/DNI y mostrar su nombre antes de confirmar
 inputAutorizado.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         e.preventDefault();
@@ -119,6 +119,7 @@ function mostrarAutorizadoValidado(data, identificador) {
     tipoAutorizado.textContent = data.tipo;
     datosAutorizado.classList.remove('oculto');
     btnConfirmar.disabled = false;
+    btnConfirmar.focus();
 }
 
 function limpiarValidacion() {
@@ -139,7 +140,6 @@ function ocultarError() {
     modalError.classList.add('oculto');
 }
 
-// 5. Cerrar el modal (también termina cualquier cadena de Maestranza)
 btnCancelar.addEventListener('click', () => {
     modal.classList.add('oculto');
     inputAutorizado.value = ""; 
@@ -148,16 +148,8 @@ btnCancelar.addEventListener('click', () => {
     inputNfc.focus(); 
 });
 
-// 6. Confirmar el retiro / devolución
 btnConfirmar.addEventListener('click', () => {
-    // Caso devolución: no requiere autorizado, solo cierra y refresca
-    if (inputAutorizado.style.display === 'none') {
-        modal.classList.add('oculto');
-        maestranzaActiva = null;
-        location.reload(); 
-        return;
-    }
-
+    // Ambos casos (retiro o devolución) requieren validación ahora
     if (!autorizadoValidado) {
         alert("Primero ingrese el legajo o DNI y presione Enter para buscar al autorizado.");
         inputAutorizado.focus();
@@ -176,7 +168,7 @@ btnConfirmar.addEventListener('click', () => {
     .then(data => {
         if (data.status === 'success') {
             if (data.es_maestranza) {
-                // Mantenemos la cadena activa: mismo autorizado, próxima llave
+                // Mantenemos la cadena activa para maestranza
                 maestranzaActiva = {
                     id: autorizadoValidado.id,
                     nombre_completo: autorizadoValidado.nombre_completo,
@@ -186,7 +178,7 @@ btnConfirmar.addEventListener('click', () => {
                 };
                 limpiarValidacion();
                 inputAutorizado.value = "";
-                alert(data.autorizado_nombre + " - Llave registrada. Puede escanear la siguiente...");
+                alert(data.mensaje + ". Puede escanear la siguiente llave...");
                 inputNfc.focus();
             } else {
                 maestranzaActiva = null;
@@ -194,7 +186,10 @@ btnConfirmar.addEventListener('click', () => {
                 location.reload(); 
             }
         } else {
-            alert("Error: " + data.mensaje);
+            alert(data.mensaje); // Mostrará si alguien intenta devolver la llave de otro
+            inputAutorizado.value = "";
+            limpiarValidacion();
+            inputAutorizado.focus();
         }
     })
     .catch(error => console.error('Error de conexión:', error));
