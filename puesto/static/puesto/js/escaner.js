@@ -1,96 +1,120 @@
-const inputNfc = document.getElementById('input-nfc');
-const modal = document.getElementById('modal-nfc');
-const modalTitulo = document.getElementById('modal-titulo');
-const modalSubtitulo = document.getElementById('modal-subtitulo');
-const inputAutorizado = document.getElementById('input-autorizado');
-const modalError = document.getElementById('modal-error');
-const datosAutorizado = document.getElementById('datos-autorizado');
-const nombreAutorizado = document.getElementById('nombre-autorizado');
-const tipoAutorizado = document.getElementById('tipo-autorizado');
-const btnCancelar = document.getElementById('btn-cancelar');
-const btnConfirmar = document.getElementById('btn-confirmar');
-const modalMensaje = document.getElementById('modal-mensaje');
+(function(){
+    'use strict';
 
-let llaveActiva = "";
-let autorizadoValidado = null;   
-let maestranzaActiva = null;     
+    // Grab elements only when present
+    const inputNfc = document.getElementById('input-nfc');
+    const modal = document.getElementById('modal-nfc');
+    const modalTitulo = document.getElementById('modal-titulo');
+    const modalSubtitulo = document.getElementById('modal-subtitulo');
+    const inputAutorizado = document.getElementById('input-autorizado');
+    const modalError = document.getElementById('modal-error');
+    const datosAutorizado = document.getElementById('datos-autorizado');
+    const nombreAutorizado = document.getElementById('nombre-autorizado');
+    const tipoAutorizado = document.getElementById('tipo-autorizado');
+    const btnCancelar = document.getElementById('btn-cancelar');
+    const btnConfirmar = document.getElementById('btn-confirmar');
+    const modalMensaje = document.getElementById('modal-mensaje');
 
-document.addEventListener('click', (e) => {
-    if (modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar') {
-        inputNfc.focus();
+    let llaveActiva = "";
+    let autorizadoValidado = null;
+    let maestranzaActiva = null;
+
+    // Helper to get CSRF token (uses main.js getCookie if available)
+    function getCsrf() {
+        if (window.getCookie) return window.getCookie('csrftoken');
+        // fallback
+        const m = document.cookie.match(/(^|; )csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[2]) : null;
     }
-});
 
-inputNfc.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        const codigo = this.value.trim();
-        if (codigo === "") return;
+    // Focus inputNfc when clicking outside modal
+    document.addEventListener('click', (e) => {
+        try {
+            if (modal && modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar' && inputNfc) {
+                inputNfc.focus();
+            }
+        } catch (err) {
+            console.warn('escaner.js click handler error', err);
+        }
+    });
 
-        procesarEscaneoNFC(codigo);
-        this.value = ""; 
-        llaveActiva = codigo;
+    if (inputNfc) {
+        inputNfc.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const codigo = this.value.trim();
+                if (codigo === "") return;
+
+                procesarEscaneoNFC(codigo);
+                this.value = "";
+                llaveActiva = codigo;
+            }
+        });
     }
-});
 
 function procesarEscaneoNFC(codigo) {
     fetch('/api/procesar-nfc/', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrf() || ''
         },
         body: JSON.stringify({ codigo_nfc: codigo })
     })
     .then(response => response.json())
     .then(data => {
         if (data.status === 'success') {
-            modalSubtitulo.textContent = data.sector;
+            if (modalSubtitulo) modalSubtitulo.textContent = data.sector || '';
             limpiarValidacion();
 
             // Configuramos los textos según la acción
             if (data.action === 'retiro_pendiente') {
-                modalTitulo.textContent = 'Retiro de Llave';
-                modalMensaje.textContent = 'Ingrese el Legajo o DNI del autorizado y presione Enter.';
+                if (modalTitulo) modalTitulo.textContent = 'Retiro de Llave';
+                if (modalMensaje) modalMensaje.textContent = 'Ingrese el Legajo o DNI del autorizado y presione Enter.';
             } else if (data.action === 'devolucion_pendiente') {
-                modalTitulo.textContent = 'Devolución de Llave';
-                modalMensaje.textContent = 'A cargo de: ' + data.autorizado_previo + '. Ingrese el legajo para confirmar la devolución.';
+                if (modalTitulo) modalTitulo.textContent = 'Devolución de Llave';
+                if (modalMensaje) modalMensaje.textContent = 'A cargo de: ' + (data.autorizado_previo || '') + '. Ingrese el legajo para confirmar la devolución.';
             }
 
             // Exigimos el legajo en ambos casos
-            inputAutorizado.style.display = 'block';
-            inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
+            if (inputAutorizado) {
+                inputAutorizado.style.display = 'block';
+                inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
+            }
 
             // Si es maestranza y ya sabemos quién es, autocompletamos
-            if (maestranzaActiva) {
+            if (maestranzaActiva && inputAutorizado) {
                 inputAutorizado.value = maestranzaActiva.identificador;
                 mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
             }
 
-            modal.classList.remove('oculto');
-            
+            if (modal) modal.classList.remove('oculto');
+
             setTimeout(() => {
-                if (btnConfirmar.disabled) {
+                if (btnConfirmar && btnConfirmar.disabled && inputAutorizado) {
                     inputAutorizado.focus();
-                } else {
+                } else if (btnConfirmar) {
                     btnConfirmar.focus();
                 }
             }, 100);
 
         } else {
-            alert("Error: " + data.mensaje);
+            alert("Error: " + (data.mensaje || 'Respuesta inválida'));
         }
     })
     .catch(error => console.error('Error de conexión:', error));
 }
 
-inputAutorizado.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        const identificador = this.value.trim();
-        if (identificador === "") return;
-        buscarAutorizado(identificador);
+    if (inputAutorizado) {
+        inputAutorizado.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const identificador = this.value.trim();
+                if (identificador === "") return;
+                buscarAutorizado(identificador);
+            }
+        });
     }
-});
 
 function buscarAutorizado(identificador) {
     ocultarError();
@@ -101,10 +125,13 @@ function buscarAutorizado(identificador) {
                 mostrarAutorizadoValidado(data, identificador);
             } else {
                 limpiarValidacion();
-                mostrarError(data.mensaje);
+                mostrarError(data.mensaje || 'No encontrado');
             }
         })
-        .catch(error => console.error('Error de conexión:', error));
+        .catch(error => {
+            console.error('Error de conexión:', error);
+            mostrarError('Error de conexión');
+        });
 }
 
 function mostrarAutorizadoValidado(data, identificador) {
@@ -115,82 +142,97 @@ function mostrarAutorizadoValidado(data, identificador) {
         tipo_codigo: data.tipo_codigo,
         identificador: identificador,
     };
-    nombreAutorizado.textContent = data.nombre_completo;
-    tipoAutorizado.textContent = data.tipo;
-    datosAutorizado.classList.remove('oculto');
-    btnConfirmar.disabled = false;
-    btnConfirmar.focus();
+    if (nombreAutorizado) nombreAutorizado.textContent = data.nombre_completo || '';
+    if (tipoAutorizado) tipoAutorizado.textContent = data.tipo || '';
+    if (datosAutorizado) datosAutorizado.classList.remove('oculto');
+    if (btnConfirmar) {
+        btnConfirmar.disabled = false;
+        btnConfirmar.focus();
+    }
 }
 
 function limpiarValidacion() {
     autorizadoValidado = null;
-    datosAutorizado.classList.add('oculto');
-    nombreAutorizado.textContent = "";
-    tipoAutorizado.textContent = "";
-    btnConfirmar.disabled = true;
+    if (datosAutorizado) datosAutorizado.classList.add('oculto');
+    if (nombreAutorizado) nombreAutorizado.textContent = "";
+    if (tipoAutorizado) tipoAutorizado.textContent = "";
+    if (btnConfirmar) btnConfirmar.disabled = true;
     ocultarError();
 }
 
 function mostrarError(mensaje) {
-    modalError.textContent = mensaje;
-    modalError.classList.remove('oculto');
+    if (modalError) {
+        modalError.textContent = mensaje;
+        modalError.classList.remove('oculto');
+    } else {
+        alert(mensaje);
+    }
 }
 
 function ocultarError() {
-    modalError.classList.add('oculto');
+    if (modalError) modalError.classList.add('oculto');
 }
 
-btnCancelar.addEventListener('click', () => {
-    modal.classList.add('oculto');
-    inputAutorizado.value = ""; 
-    limpiarValidacion();
-    maestranzaActiva = null;
-    inputNfc.focus(); 
-});
-
-btnConfirmar.addEventListener('click', () => {
-    // Ambos casos (retiro o devolución) requieren validación ahora
-    if (!autorizadoValidado) {
-        alert("Primero ingrese el legajo o DNI y presione Enter para buscar al autorizado.");
-        inputAutorizado.focus();
-        return;
+    if (btnCancelar) {
+        btnCancelar.addEventListener('click', () => {
+            if (modal) modal.classList.add('oculto');
+            if (inputAutorizado) inputAutorizado.value = "";
+            limpiarValidacion();
+            maestranzaActiva = null;
+            if (inputNfc) inputNfc.focus();
+        });
     }
 
-    fetch('/api/confirmar-retiro/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-            codigo_nfc: llaveActiva,
-            autorizado_id: autorizadoValidado.id
-        })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.status === 'success') {
-            if (data.es_maestranza) {
-                // Mantenemos la cadena activa para maestranza
-                maestranzaActiva = {
-                    id: autorizadoValidado.id,
-                    nombre_completo: autorizadoValidado.nombre_completo,
-                    tipo: autorizadoValidado.tipo,
-                    tipo_codigo: autorizadoValidado.tipo_codigo,
-                    identificador: autorizadoValidado.identificador,
-                };
-                limpiarValidacion();
-                inputAutorizado.value = "";
-                alert(data.mensaje + ". Puede escanear la siguiente llave...");
-                inputNfc.focus();
-            } else {
-                maestranzaActiva = null;
-                modal.classList.add('oculto');
-                location.reload(); 
+    if (btnConfirmar) {
+        btnConfirmar.addEventListener('click', () => {
+            // Ambos casos (retiro o devolución) requieren validación ahora
+            if (!autorizadoValidado) {
+                alert("Primero ingrese el legajo o DNI y presione Enter para buscar al autorizado.");
+                if (inputAutorizado) inputAutorizado.focus();
+                return;
             }
-        } else {
-            alert(data.mensaje); // Mostrará si alguien intenta devolver la llave de otro
-            inputAutorizado.value = "";
-            limpiarValidacion();
-            inputAutorizado.focus();
-        }
-    })
-    .catch(error => console.error('Error de conexión:', error));
-});
+
+            fetch('/api/confirmar-retiro/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() || '' },
+                body: JSON.stringify({ 
+                    codigo_nfc: llaveActiva,
+                    autorizado_id: autorizadoValidado.id
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (data.es_maestranza) {
+                        // Mantenemos la cadena activa para maestranza
+                        maestranzaActiva = {
+                            id: autorizadoValidado.id,
+                            nombre_completo: autorizadoValidado.nombre_completo,
+                            tipo: autorizadoValidado.tipo,
+                            tipo_codigo: autorizadoValidado.tipo_codigo,
+                            identificador: autorizadoValidado.identificador,
+                        };
+                        limpiarValidacion();
+                        if (inputAutorizado) inputAutorizado.value = "";
+                        alert((data.mensaje || 'OK') + ". Puede escanear la siguiente llave...");
+                        if (inputNfc) inputNfc.focus();
+                    } else {
+                        maestranzaActiva = null;
+                        if (modal) modal.classList.add('oculto');
+                        location.reload(); 
+                    }
+                } else {
+                    alert(data.mensaje || 'Operación no permitida');
+                    if (inputAutorizado) inputAutorizado.value = "";
+                    limpiarValidacion();
+                    if (inputAutorizado) inputAutorizado.focus();
+                }
+            })
+            .catch(error => {
+                console.error('Error de conexión:', error);
+                alert('Error de conexión');
+            });
+        });
+    }
+
+})();

@@ -100,44 +100,7 @@
         </div>
     </div>
 
-    <script>
-        // Funciones del Modal
-        function abrirModal(id) { document.getElementById(id).classList.remove('oculto'); }
-        function cerrarModal(id) { document.getElementById(id).classList.add('oculto'); }
-
-        // Cerrar modal al clickear el fondo oscuro
-        document.querySelectorAll('.modal-overlay').forEach(overlay => {
-            overlay.addEventListener('click', (e) => {
-                if (e.target === overlay) cerrarModal(overlay.id);
-            });
-        });
-
-        // Si Django devuelve errores en el formulario, abrimos el modal automáticamente
-        {% if form.errors %}
-            abrirModal('modal-usuario');
-        {% endif %}
-
-        // Lógica inteligente de los campos Legajo/Turno según el Rol seleccionado
-        document.addEventListener('DOMContentLoaded', function() {
-            const rolSelect = document.getElementById('id_rol');
-            const cajaLegajo = document.getElementById('caja-legajo');
-            const cajaTurno = document.getElementById('caja-turno');
-
-            function ajustarCampos() {
-                if (rolSelect && cajaLegajo && cajaTurno) {
-                    if (rolSelect.value === 'ADMIN') {
-                        cajaLegajo.style.display = 'none'; 
-                        cajaTurno.style.display = 'none';
-                    } else {
-                        cajaLegajo.style.display = 'block'; 
-                        cajaTurno.style.display = 'block';
-                    }
-                }
-            }
-            if (rolSelect) {
-                rolSelect.addEventListener('change', ajustarCampos);
-                ajustarCampos(); 
-            }
-        });
-    </script>
+    {% if form.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-usuario"></div>
+    {% endif %}
 {% endblock %}

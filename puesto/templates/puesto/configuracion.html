@@ -131,35 +131,16 @@
     
     <div id="modal-puesto" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Puesto</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-puesto')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_puesto %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %} <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button></form></div></div></div>
 
-    <script>
-        const tabBtns = document.querySelectorAll('.tab-btn');
-        const tabPanels = document.querySelectorAll('.tab-panel');
-
-        tabBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                tabBtns.forEach(b => b.classList.remove('activo'));
-                tabPanels.forEach(p => p.classList.remove('activo'));
-                btn.classList.add('activo');
-                document.getElementById(btn.dataset.tab).classList.add('activo');
-                localStorage.setItem('tabActiva', btn.dataset.tab);
-            });
-        });
-
-        const savedTab = localStorage.getItem('tabActiva');
-        if (savedTab) {
-            const btn = document.querySelector(`[data-tab="${savedTab}"]`);
-            if (btn) btn.click();
-        }
-
-        function abrirModal(id) { document.getElementById(id).classList.remove('oculto'); }
-        function cerrarModal(id) { document.getElementById(id).classList.add('oculto'); }
-
-        {% if form_autorizado.errors %} abrirModal('modal-autorizado'); document.querySelector('[data-tab="tab-personal"]').click();
-        {% elif form_llave.errors %} abrirModal('modal-llave'); document.querySelector('[data-tab="tab-llaves"]').click();
-        {% elif form_oficina.errors %} abrirModal('modal-oficina'); document.querySelector('[data-tab="tab-oficinas"]').click();
-        {% elif form_edificio.errors %} abrirModal('modal-edificio'); document.querySelector('[data-tab="tab-infraestructura"]').click();
-        {% elif form_puesto.errors %} abrirModal('modal-puesto'); document.querySelector('[data-tab="tab-infraestructura"]').click();
-        {% endif %}
-    </script>
+    {% if form_autorizado.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-autorizado" data-tab="tab-personal"></div>
+    {% elif form_llave.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-llave" data-tab="tab-llaves"></div>
+    {% elif form_oficina.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-oficina" data-tab="tab-oficinas"></div>
+    {% elif form_edificio.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-edificio" data-tab="tab-infraestructura"></div>
+    {% elif form_puesto.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-puesto" data-tab="tab-infraestructura"></div>
+    {% endif %}
 </body>
 </html>
