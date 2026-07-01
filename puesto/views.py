@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.template.loader import get_template
 from django.contrib.staticfiles import finders
 
-from .models import Llave, Autorizado, RegistroMovimiento, PuestoSeguridad
+from .models import Llave, Autorizado, RegistroMovimiento, PuestoSeguridad, Oficina, Edificio
 from .forms import RegistroUsuarioForm, AutorizadoForm, EdificioForm, OficinaForm, PuestoForm, LlaveForm
 
 
@@ -248,29 +248,74 @@ def exportar_historial_pdf(request):
 
 @user_passes_test(es_administrador, login_url='/')
 def configuracion_sistema(request):
+    form_edificio = EdificioForm()
+    form_oficina = OficinaForm()
+    form_puesto = PuestoForm()
+    form_llave = LlaveForm()
+
     if request.method == 'POST':
-        # Detectamos qué botón se presionó usando el atributo 'name' del submit
         if 'crear_edificio' in request.POST:
-            form = EdificioForm(request.POST)
-            if form.is_valid(): form.save()
+            form_edificio = EdificioForm(request.POST)
+            if form_edificio.is_valid():
+                form_edificio.save()
+                return redirect('configuracion_sistema')
         elif 'crear_oficina' in request.POST:
-            form = OficinaForm(request.POST)
-            if form.is_valid(): form.save()
+            form_oficina = OficinaForm(request.POST)
+            if form_oficina.is_valid():
+                form_oficina.save()
+                return redirect('configuracion_sistema')
         elif 'crear_puesto' in request.POST:
-            form = PuestoForm(request.POST)
-            if form.is_valid(): form.save()
+            form_puesto = PuestoForm(request.POST)
+            if form_puesto.is_valid():
+                form_puesto.save()
+                return redirect('configuracion_sistema')
         elif 'crear_llave' in request.POST:
-            form = LlaveForm(request.POST)
-            if form.is_valid(): form.save()
-            
-        return redirect('configuracion_sistema')
+            form_llave = LlaveForm(request.POST)
+            if form_llave.is_valid():
+                form_llave.save()
+                return redirect('configuracion_sistema')
 
     contexto = {
-        'form_edificio': EdificioForm(),
-        'form_oficina': OficinaForm(),
-        'form_puesto': PuestoForm(),
-        'form_llave': LlaveForm(),
+        'form_edificio': form_edificio,
+        'form_oficina': form_oficina,
+        'form_puesto': form_puesto,
+        'form_llave': form_llave,
         'oficinas': Oficina.objects.all().select_related('edificio'),
         'llaves': Llave.objects.all().select_related('oficina'),
     }
     return render(request, 'puesto/configuracion.html', contexto)
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_autorizado(request, id):
+    registro = get_object_or_404(Autorizado, id=id)
+    if request.method == 'POST':
+        form = AutorizadoForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('gestion_autorizados')
+    else:
+        form = AutorizadoForm(instance=registro)
+    
+    # Le mandamos el form, el título y a dónde volver al cancelar
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form, 
+        'titulo': 'Editar Autorizado', 
+        'url_volver': 'gestion_autorizados'
+    })
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_llave(request, id):
+    registro = get_object_or_404(Llave, id=id)
+    if request.method == 'POST':
+        form = LlaveForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('configuracion_sistema')
+    else:
+        form = LlaveForm(instance=registro)
+        
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form, 
+        'titulo': 'Editar Llave NFC', 
+        'url_volver': 'configuracion_sistema'
+    })

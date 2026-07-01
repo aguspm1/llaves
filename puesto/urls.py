@@ -29,6 +29,8 @@ urlpatterns = [
     path('exportar-historial/', views.exportar_historial_pdf, name='exportar_pdf'),
 
     path('configuracion/', views.configuracion_sistema, name='configuracion_sistema'),
+    path('autorizados/editar/<int:id>/', views.editar_autorizado, name='editar_autorizado'),
+    path('configuracion/llave/editar/<int:id>/', views.editar_llave, name='editar_llave'),
 ]
 
     
