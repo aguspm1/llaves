@@ -1,13 +1,7 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Seleccionar Puesto | Control de Llaves</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
-</head>
-<body class="layout-login">
-
+{% extends 'puesto/base.html' %}
+{% block title %}Seleccionar Puesto | Control de Llaves{% endblock %}
+{% block body_class %}layout-login{% endblock %}
+{% block content %}
     <div class="login-caja">
         <h2>Seleccione su Puesto</h2>
         <p>Elija el puesto de seguridad desde el cual va a operar.</p>

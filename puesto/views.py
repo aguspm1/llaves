@@ -262,32 +262,103 @@ def confirmar_retiro(request):
 
 @login_required(login_url='login')
 def historial(request):
-    """Historial de movimientos. Accesible para administrativos y agentes de seguridad."""
+    """Historial de movimientos avanzado con filtros múltiples."""
+    # Traemos las relaciones para optimizar las consultas a la base de datos
     movimientos = RegistroMovimiento.objects.select_related(
-        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe'
+        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe', 'autorizado_devolucion'
     ).order_by('-fecha_retiro')
 
+    # 1. Captura de filtros de Fecha
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
-    if inicio: movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
-    if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
+    if inicio: 
+        movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
+    if fin: 
+        movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
 
-    return render(request, 'puesto/historial.html', {
-        'movimientos': movimientos[:200],
+    # 2. Captura de nuevos filtros por Texto
+    oficina = request.GET.get('oficina', '').strip()
+    retiro = request.GET.get('retiro', '').strip()
+    devolucion = request.GET.get('devolucion', '').strip()
+    entrega = request.GET.get('agente_entrega', '').strip()
+    recibe = request.GET.get('agente_recibe', '').strip()
+
+    # 3. Aplicación de filtros dinámicos parciales e insensibles a mayúsculas
+    if oficina:
+        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    
+    if retiro:
+        movimientos = movimientos.filter(autorizado__nombre_completo__icontains=retiro)
+        
+    if devolucion:
+        movimientos = movimientos.filter(autorizado_devolucion__nombre_completo__icontains=devolucion)
+        
+    if entrega:
+        from django.db.models import Q
+        # Filtra si coincide el nombre O el apellido del guardia que entregó
+        movimientos = movimientos.filter(
+            Q(agente_entrega__first_name__icontains=entrega) | 
+            Q(agente_entrega__last_name__icontains=entrega)
+        )
+        
+    if recibe:
+        from django.db.models import Q
+        # Filtra si coincide el nombre O el apellido del guardia que recibió
+        movimientos = movimientos.filter(
+            Q(agente_recibe__first_name__icontains=recibe) | 
+            Q(agente_recibe__last_name__icontains=recibe)
+        )
+
+    # 4. Empaquetamos todo en el contexto para rellenar los inputs y no perder lo escrito
+    contexto = {
+        'movimientos': movimientos[:200],  # Limitamos a los últimos 200 por rendimiento
         'fecha_inicio': inicio or '',
         'fecha_fin': fin or '',
-    })
-
-@user_passes_test(es_administrador, login_url='/')
-def filtros_reporte(request):
-    return render(request, 'puesto/filtros_reporte.html')
+        'oficina': oficina,
+        'retiro': retiro,
+        'devolucion': devolucion,
+        'agente_entrega': entrega,
+        'agente_recibe': recibe,
+    }
+    return render(request, 'puesto/historial.html', contexto)
 
 @user_passes_test(es_administrador, login_url='/')
 def exportar_historial_pdf(request):
-    movimientos = RegistroMovimiento.objects.all().order_by('-fecha_retiro')
+    # 1. Base de la consulta optimizada
+    movimientos = RegistroMovimiento.objects.select_related(
+        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe', 'autorizado_devolucion'
+    ).order_by('-fecha_retiro')
+
+    # 2. Captura de filtros de Fecha
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
     if inicio: movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
     if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
         
+    # 3. Captura de filtros de Texto
+    oficina = request.GET.get('oficina', '').strip()
+    retiro = request.GET.get('retiro', '').strip()
+    devolucion = request.GET.get('devolucion', '').strip()
+    entrega = request.GET.get('agente_entrega', '').strip()
+    recibe = request.GET.get('agente_recibe', '').strip()
+
+    # 4. Aplicación de los mismos filtros acumulativos
+    if oficina:
+        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    if retiro:
+        movimientos = movimientos.filter(autorizado__nombre_completo__icontains=retiro)
+    if devolucion:
+        movimientos = movimientos.filter(autorizado_devolucion__nombre_completo__icontains=devolucion)
+    if entrega:
+        from django.db.models import Q
+        movimientos = movimientos.filter(
+            Q(agente_entrega__first_name__icontains=entrega) | Q(agente_entrega__last_name__icontains=entrega)
+        )
+    if recibe:
+        from django.db.models import Q
+        movimientos = movimientos.filter(
+            Q(agente_recibe__first_name__icontains=recibe) | Q(agente_recibe__last_name__icontains=recibe)
+        )
+
+    # 5. Renderizado y descarga del documento
     template = get_template('puesto/reporte_pdf.html')
     html = template.render({'movimientos': movimientos})
     response = HttpResponse(content_type='application/pdf')
@@ -302,6 +373,7 @@ def configuracion_sistema(request):
     form_oficina = OficinaForm()
     form_puesto = PuestoForm()
     form_llave = LlaveForm()
+    form_autorizado = AutorizadoForm() # NUEVO
 
     if request.method == 'POST':
         if 'crear_edificio' in request.POST:
@@ -324,14 +396,21 @@ def configuracion_sistema(request):
             if form_llave.is_valid():
                 form_llave.save()
                 return redirect('configuracion_sistema')
+        elif 'crear_autorizado' in request.POST: # NUEVO
+            form_autorizado = AutorizadoForm(request.POST)
+            if form_autorizado.is_valid():
+                form_autorizado.save()
+                return redirect('configuracion_sistema')
 
     contexto = {
         'form_edificio': form_edificio,
         'form_oficina': form_oficina,
         'form_puesto': form_puesto,
         'form_llave': form_llave,
+        'form_autorizado': form_autorizado, # NUEVO
         'oficinas': Oficina.objects.all().select_related('edificio'),
         'llaves': Llave.objects.all().select_related('oficina'),
+        'autorizados': Autorizado.objects.filter(activo=True).order_by('nombre_completo'), # NUEVO
     }
     return render(request, 'puesto/configuracion.html', contexto)
 

@@ -1,168 +1,165 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Configuración del Sistema</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
-    <style>
-        .opciones-configuracion {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 16px;
-            margin-top: 24px;
-        }
-        .btn-opcion {
-            background: white;
-            border: 2px solid #eee;
-            border-radius: 10px;
-            padding: 24px 16px;
-            text-align: center;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-        .btn-opcion:hover {
-            border-color: var(--color-sidebar);
-            transform: translateY(-2px);
-        }
-        .btn-opcion.activo {
-            background: var(--color-sidebar);
-            border-color: var(--color-sidebar);
-        }
-        .btn-opcion .icono { font-size: 28px; display: block; margin-bottom: 8px; }
-        .btn-opcion .titulo { font-weight: bold; color: var(--color-texto); }
-        .btn-opcion.activo .titulo { color: white; }
-
-        .tarjeta-form {
-            background: white;
-            padding: 24px;
-            border-radius: 8px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-            margin-top: 24px;
-            max-width: 480px;
-        }
-        .tarjeta-form h3 { margin-bottom: 16px; color: var(--color-sidebar); border-bottom: 2px solid #eee; padding-bottom: 8px; }
-        .campo-form { margin-bottom: 15px; }
-        .campo-form label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
-        .oculto { display: none; }
-        .errorlist { color: #ef4444; list-style: none; padding: 0; font-size: 13px; margin-top: 4px; }
-    </style>
-</head>
-<body>
-    <main class="contenido-principal">
-
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-            <h2>Configuración de Estructura</h2>
-            <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Volver al Tablero</a>
-        </div>
-        <p style="color: #64748b;">Seleccione qué desea agregar. Cargue los datos en orden: primero Edificios, luego Oficinas y Puestos, y finalmente las Llaves.</p>
-
-        <div class="opciones-configuracion">
-            <div class="btn-opcion" data-target="form-edificio">
-                <span class="icono">🏢</span>
-                <span class="titulo">Edificio</span>
+{% extends 'puesto/base.html' %}
+{% block title %}Configuración | Panel de Control{% endblock %}
+{% block body_class %}{% endblock %}
+{% block content %}
+    <main class="contenido-principal container">
+        
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Panel de Configuración</h2>
+                <p class="subtitulo-pagina">Gestión centralizada de infraestructura y personal.</p>
             </div>
-            <div class="btn-opcion" data-target="form-oficina">
-                <span class="icono">🚪</span>
-                <span class="titulo">Oficina</span>
-            </div>
-            <div class="btn-opcion" data-target="form-puesto">
-                <span class="icono">🛡️</span>
-                <span class="titulo">Puesto de Seguridad</span>
-            </div>
-            <div class="btn-opcion" data-target="form-llave">
-                <span class="icono">🔑</span>
-                <span class="titulo">Llave (NFC)</span>
+            <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
+        </header>
+
+        <nav class="tabs-nav">
+            <button class="tab-btn activo" data-tab="tab-personal">Personal Autorizado</button>
+            <button class="tab-btn" data-tab="tab-llaves">Llaves NFC</button>
+            <button class="tab-btn" data-tab="tab-oficinas">Oficinas y Sectores</button>
+            <button class="tab-btn" data-tab="tab-infraestructura">Edificios y Puestos</button>
+        </nav>
+
+        <div id="tab-personal" class="tab-panel activo">
+            <div class="contenedor-tabla">
+                <div class="cabecera-tabla-acciones">
+                    <h3>Directorio de Personal</h3>
+                    <button class="btn-primario" onclick="abrirModal('modal-autorizado')">+ Nuevo Autorizado</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nombre Completo</th>
+                            <th>Identificación</th>
+                            <th>Rol / Sector</th>
+                            <th style="text-align: right;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for persona in autorizados %}
+                        <tr>
+                            <td><strong>{{ persona.nombre_completo }}</strong></td>
+                            <td>DNI: {{ persona.dni }} <br> Leg: {{ persona.legajo|default:"-" }}</td>
+                            <td>
+                                <span class="badge badge-gris">{{ persona.get_tipo_display }}</span><br>
+                                <small>{{ persona.oficina.nombre|default:"Acceso General" }}</small>
+                            </td>
+                            <td style="text-align: right;">
+                                <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                <a href="{% url 'archivar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Archivar a este usuario?');">Archivar</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay personal registrado.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        <div id="form-edificio" class="tarjeta-form oculto">
-            <h3>Nuevo Edificio</h3>
-            <form method="POST">
-                {% csrf_token %}
-                <div class="campo-form">{{ form_edificio.nombre.label_tag }} {{ form_edificio.nombre }} {{ form_edificio.nombre.errors }}</div>
-                <button type="submit" name="crear_edificio" class="btn-primario" style="width: 100%;">Guardar Edificio</button>
-            </form>
+        <div id="tab-llaves" class="tab-panel">
+            <div class="contenedor-tabla">
+                <div class="cabecera-tabla-acciones">
+                    <h3>Registro de Llaves</h3>
+                    <button class="btn-primario" onclick="abrirModal('modal-llave')">+ Asignar Llave</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Código NFC</th>
+                            <th>Oficina Asignada</th>
+                            <th>Estado Actual</th>
+                            <th style="text-align: right;">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for llave in llaves %}
+                        <tr>
+                            <td style="font-family: monospace;">{{ llave.codigo_nfc }}</td>
+                            <td><strong>{{ llave.oficina.nombre }}</strong></td>
+                            <td>
+                                {% if llave.estado == 'Disponible' %}<span class="badge badge-verde">Disponible</span>
+                                {% else %}<span class="badge badge-naranja">En Uso</span>{% endif %}
+                            </td>
+                            <td style="text-align: right;">
+                                <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay llaves registradas.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
 
-        <div id="form-oficina" class="tarjeta-form oculto">
-            <h3>Nueva Oficina</h3>
-            <form method="POST">
-                {% csrf_token %}
-                <div class="campo-form">{{ form_oficina.nombre.label_tag }} {{ form_oficina.nombre }} {{ form_oficina.nombre.errors }}</div>
-                <div class="campo-form">{{ form_oficina.edificio.label_tag }} {{ form_oficina.edificio }} {{ form_oficina.edificio.errors }}</div>
-                <button type="submit" name="crear_oficina" class="btn-primario" style="width: 100%;">Guardar Oficina</button>
-            </form>
+        <div id="tab-oficinas" class="tab-panel">
+            <div class="contenedor-tabla">
+                <div class="cabecera-tabla-acciones">
+                    <h3>Oficinas</h3>
+                    <button class="btn-primario" onclick="abrirModal('modal-oficina')">+ Nueva Oficina</button>
+                </div>
+                <table>
+                    <thead><tr><th>Nombre</th><th>Edificio Perteneciente</th></tr></thead>
+                    <tbody>
+                        {% for oficina in oficinas %}
+                        <tr><td><strong>{{ oficina.nombre }}</strong></td><td>{{ oficina.edificio.nombre }}</td></tr>
+                        {% empty %}<tr><td colspan="2" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay oficinas creadas.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
 
-        <div id="form-puesto" class="tarjeta-form oculto">
-            <h3>Nuevo Puesto de Seguridad</h3>
-            <form method="POST">
-                {% csrf_token %}
-                <div class="campo-form">{{ form_puesto.nombre.label_tag }} {{ form_puesto.nombre }} {{ form_puesto.nombre.errors }}</div>
-                <div class="campo-form">{{ form_puesto.edificio.label_tag }} {{ form_puesto.edificio }} {{ form_puesto.edificio.errors }}</div>
-                <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button>
-            </form>
+        <div id="tab-infraestructura" class="tab-panel">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+                <div class="contenedor-tabla">
+                    <div class="cabecera-tabla-acciones"><h3>Edificios</h3><button class="btn-primario" onclick="abrirModal('modal-edificio')">+ Nuevo</button></div>
+                </div>
+                <div class="contenedor-tabla">
+                    <div class="cabecera-tabla-acciones"><h3>Puestos de Seguridad</h3><button class="btn-primario" onclick="abrirModal('modal-puesto')">+ Nuevo</button></div>
+                </div>
+            </div>
         </div>
-
-        <div id="form-llave" class="tarjeta-form oculto">
-            <h3>Asignar Llave (NFC)</h3>
-            <form method="POST">
-                {% csrf_token %}
-                <div class="campo-form">{{ form_llave.codigo_nfc.label_tag }} {{ form_llave.codigo_nfc }} {{ form_llave.codigo_nfc.errors }}</div>
-                <div class="campo-form">{{ form_llave.oficina.label_tag }} {{ form_llave.oficina }} {{ form_llave.oficina.errors }}</div>
-                <button type="submit" name="crear_llave" class="btn-primario" style="width: 100%;">Registrar Llave</button>
-            </form>
-        </div>
-
-        <div style="margin-top: 40px;">
-    <h3>Directorio de Llaves Registradas</h3>
-    <table style="width: 100%; text-align: left; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-top: 16px;">
-        <tr style="background: var(--color-sidebar); color: white;">
-            <th style="padding: 12px 16px;">Código NFC</th>
-            <th style="padding: 12px 16px;">Oficina</th>
-            <th style="padding: 12px 16px;">Estado Actual</th>
-            <th style="padding: 12px 16px;">Acción</th>
-        </tr>
-        {% for llave in llaves %}
-        <tr>
-            <td style="padding: 12px 16px; border-bottom: 1px solid #eee; font-family: monospace;">{{ llave.codigo_nfc }}</td>
-            <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">{{ llave.oficina.nombre }}</td>
-            <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">{{ llave.estado }}</td>
-            <td style="padding: 12px 16px; border-bottom: 1px solid #eee;">
-                <a href="{% url 'editar_llave' llave.id %}" style="color: #3b82f6; font-weight: bold; text-decoration: none;">Editar</a>
-            </td>
-        </tr>
-        {% endfor %}
-    </table>
-</div>
-
     </main>
 
+    <div id="modal-autorizado" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Registrar Personal</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-autorizado')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_autorizado %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_autorizado" class="btn-primario" style="width: 100%;">Guardar Registro</button></form></div></div></div>
+    
+    <div id="modal-llave" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Asignar Llave NFC</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-llave')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_llave %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_llave" class="btn-primario" style="width: 100%;">Registrar Llave</button></form></div></div></div>
+    
+    <div id="modal-oficina" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Oficina</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-oficina')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_oficina %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_oficina" class="btn-primario" style="width: 100%;">Guardar Oficina</button></form></div></div></div>
+    
+    <div id="modal-edificio" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Edificio</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-edificio')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_edificio %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %} <button type="submit" name="crear_edificio" class="btn-primario" style="width: 100%;">Guardar Edificio</button></form></div></div></div>
+    
+    <div id="modal-puesto" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Puesto</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-puesto')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_puesto %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %} <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button></form></div></div></div>
+
     <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const botones = document.querySelectorAll('.btn-opcion');
-            const formularios = document.querySelectorAll('.tarjeta-form');
+        const tabBtns = document.querySelectorAll('.tab-btn');
+        const tabPanels = document.querySelectorAll('.tab-panel');
 
-            {% if form_edificio.errors %}var errorInicial = 'form-edificio';{% elif form_oficina.errors %}var errorInicial = 'form-oficina';{% elif form_puesto.errors %}var errorInicial = 'form-puesto';{% elif form_llave.errors %}var errorInicial = 'form-llave';{% else %}var errorInicial = null;{% endif %}
-
-            function mostrarFormulario(targetId) {
-                formularios.forEach(f => f.classList.add('oculto'));
-                botones.forEach(b => b.classList.remove('activo'));
-
-                document.getElementById(targetId).classList.remove('oculto');
-                document.querySelector('[data-target="' + targetId + '"]').classList.add('activo');
-            }
-
-            botones.forEach(boton => {
-                boton.addEventListener('click', () => mostrarFormulario(boton.dataset.target));
+        tabBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabBtns.forEach(b => b.classList.remove('activo'));
+                tabPanels.forEach(p => p.classList.remove('activo'));
+                btn.classList.add('activo');
+                document.getElementById(btn.dataset.tab).classList.add('activo');
+                localStorage.setItem('tabActiva', btn.dataset.tab);
             });
-
-            // Si el formulario se envió con errores, reabrimos esa tarjeta automáticamente
-            if (errorInicial) {
-                mostrarFormulario(errorInicial);
-            }
         });
+
+        const savedTab = localStorage.getItem('tabActiva');
+        if (savedTab) {
+            const btn = document.querySelector(`[data-tab="${savedTab}"]`);
+            if (btn) btn.click();
+        }
+
+        function abrirModal(id) { document.getElementById(id).classList.remove('oculto'); }
+        function cerrarModal(id) { document.getElementById(id).classList.add('oculto'); }
+
+        {% if form_autorizado.errors %} abrirModal('modal-autorizado'); document.querySelector('[data-tab="tab-personal"]').click();
+        {% elif form_llave.errors %} abrirModal('modal-llave'); document.querySelector('[data-tab="tab-llaves"]').click();
+        {% elif form_oficina.errors %} abrirModal('modal-oficina'); document.querySelector('[data-tab="tab-oficinas"]').click();
+        {% elif form_edificio.errors %} abrirModal('modal-edificio'); document.querySelector('[data-tab="tab-infraestructura"]').click();
+        {% elif form_puesto.errors %} abrirModal('modal-puesto'); document.querySelector('[data-tab="tab-infraestructura"]').click();
+        {% endif %}
     </script>
 </body>
 </html>

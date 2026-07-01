@@ -1,60 +1,71 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Historial de Movimientos | Control de Llaves</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
-</head>
-<body>
-
-    <main class="contenido-principal">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
-            <h2>Historial de Movimientos</h2>
+{% extends 'puesto/base.html' %}
+{% block title %}Historial de Movimientos | Control de Llaves{% endblock %}
+{% block body_class %}{% endblock %}
+{% block content %}
+    <main class="contenido-principal container">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Historial de Movimientos</h2>
+                <p class="subtitulo-pagina">Auditoría y registro histórico del uso de llaves.</p>
+            </div>
             <div style="display: flex; gap: 12px;">
-                <a href="{% url 'dashboard' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Volver al Tablero</a>
+                <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al Tablero</a>
                 {% if user.es_admin %}
-                <a href="{% url 'filtros_reporte' %}" class="btn-primario" style="text-decoration: none; padding: 10px 16px;">Exportar PDF</a>
+                <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
                 {% endif %}
             </div>
-        </div>
+        </header>
 
-        <form method="GET" style="display: flex; gap: 16px; align-items: flex-end; margin-bottom: 24px;">
-            <div>
-                <label>Desde:</label>
-                <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}" class="input-formulario">
+        <form method="GET" class="tarjeta-form" style="margin-bottom: 24px;">
+            <div class="grilla-filtros">
+                <div class="campo-form"><label>Desde Fecha:</label> <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}"></div>
+                <div class="campo-form"><label>Hasta Fecha:</label> <input type="date" name="fecha_fin" value="{{ fecha_fin }}"></div>
+                <div class="campo-form"><label>Oficina / Sector:</label> <input type="text" name="oficina" value="{{ oficina }}" placeholder="Ej: Sistemas"></div>
+                <div class="campo-form"><label>Quién Retiró:</label> <input type="text" name="retiro" value="{{ retiro }}" placeholder="Nombre o Legajo"></div>
+                <div class="campo-form"><label>Quién Devolvió:</label> <input type="text" name="devolucion" value="{{ devolucion }}" placeholder="Nombre o Legajo"></div>
+                <div class="campo-form"><label>Guardia Entrega:</label> <input type="text" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente"></div>
+                <div class="campo-form"><label>Guardia Recibe:</label> <input type="text" name="agente_recibe" value="{{ agente_recibe }}" placeholder="Nombre del agente"></div>
             </div>
-            <div>
-                <label>Hasta:</label>
-                <input type="date" name="fecha_fin" value="{{ fecha_fin }}" class="input-formulario">
+
+            <div class="acciones-filtros">
+                <a href="{% url 'historial' %}" class="btn-secundario">Limpiar Filtros</a>
+                <button type="submit" class="btn-primario">Aplicar Filtros</button>
             </div>
-            <button type="submit" class="btn-primario">Filtrar</button>
-            <a href="{% url 'historial' %}" class="btn-secundario" style="text-decoration: none; padding: 10px 16px;">Limpiar</a>
         </form>
 
-        <table style="width: 100%; text-align: left; border-collapse: collapse;">
-            <tr style="background: var(--color-sidebar); color: white;">
-                <th style="padding: 10px;">Oficina</th>
-                <th style="padding: 10px;">Retiró</th>
-                <th style="padding: 10px;">Fecha/Hora Retiro</th>
-                <th style="padding: 10px;">Agente Entrega</th>
-                <th style="padding: 10px;">Devolvió</th> <th style="padding: 10px;">Fecha Devolución</th>
-                <th style="padding: 10px;">Agente Recibe</th>
-            </tr>
-            {% for mov in movimientos %}
-            <tr>
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.llave.oficina.nombre }}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.autorizado.nombre_completo }}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
-                
-                <td style="padding: 10px; border-bottom: 1px solid #ccc; font-weight: bold;">
-                    {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
-                </td>
-                
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
-            </tr>
+        <div class="contenedor-tabla">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Oficina</th>
+                        <th>Retiró</th>
+                        <th>Fecha/Hora Retiro</th>
+                        <th>Agente Entrega</th>
+                        <th>Devolvió</th> 
+                        <th>Fecha Devolución</th>
+                        <th>Agente Recibe</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for mov in movimientos %}
+                    <tr>
+                        <td><strong>{{ mov.llave.oficina.nombre }}</strong></td>
+                        <td>{{ mov.autorizado.nombre_completo }}</td>
+                        <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                        <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                        <td style="font-weight: 600;">{{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}</td>
+                        <td>
+                            {% if mov.fecha_devolucion %} {{ mov.fecha_devolucion|date:"d/m/Y H:i" }}
+                            {% else %} <span class="badge badge-naranja">En Uso</span> {% endif %}
+                        </td>
+                        <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
+                    {% endfor %} 
+                </tbody>
+            </table> 
+        </div>
     </main>
 
 </body>

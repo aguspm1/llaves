@@ -23,10 +23,7 @@ urlpatterns = [
     
     # Historial (Admin y Agentes de Seguridad)
     path('historial/', views.historial, name='historial'),
-
-    # Reportes PDF (solo Admin)
-    path('filtros-reporte/', views.filtros_reporte, name='filtros_reporte'),
-    path('exportar-historial/', views.exportar_historial_pdf, name='exportar_pdf'),
+    path('exportar-pdf/', views.exportar_historial_pdf, name='exportar_pdf'),
 
     path('configuracion/', views.configuracion_sistema, name='configuracion_sistema'),
     path('autorizados/editar/<int:id>/', views.editar_autorizado, name='editar_autorizado'),

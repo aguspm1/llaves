@@ -1,17 +1,8 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Historial de Llaves</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/reporte.css' %}">
-</head>
-<body>
-
+{% extends 'puesto/base_pdf.html' %}
+{% block title %}Historial de Llaves{% endblock %}
+{% block content %}
     <h1>Auditoría: Historial de Movimiento de Llaves</h1>
-    <div class="fecha-reporte">
-        Reporte generado el: {% now "d/m/Y H:i" %}
-    </div>
+    <div class="fecha-reporte">Reporte generado el: {% now "d/m/Y H:i" %}</div>
 
     <table>
         <thead>
@@ -37,6 +28,4 @@
             {% endfor %}
         </tbody>
     </table>
-
-</body>
-</html>
+{% endblock %}

@@ -1,26 +1,17 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Recepción | Control de Llaves</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
-</head>
-<body class="layout-dashboard">
+{% extends 'puesto/base.html' %}
+{% block title %}Recepción | Control de Llaves{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
 
     <nav class="sidebar">
-        <div class="sidebar-superior">
+        <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
                 <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
-                <a href="{% url 'historial' %}">Historial / Llaves Entregadas</a>
-                
+                <a href="{% url 'historial' %}">Historial / Entregas</a>
                 {% if user.es_admin %}
-                <a href="{% url 'gestion_autorizados' %}">Autorizados</a>
                 <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
-                <a href="{% url 'filtros_reporte' %}">Exportar PDF</a>
-
                 {% endif %}
             </div>
         </div>
@@ -30,8 +21,7 @@
                 <span>{{ user.first_name }} {{ user.last_name }}</span>
                 <small>Turno: {{ user.get_turno_display }}</small>
             </div>
-            
-            <form action="{% url 'logout' %}" method="POST" style="margin-top: 16px;">
+            <form action="{% url 'logout' %}" method="POST">
                 {% csrf_token %}
                 <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
             </form>
@@ -39,9 +29,8 @@
     </nav>
 
     <main class="contenido-principal">
-        
         <div class="barra-escaner">
-            <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código..." autofocus>
+            <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código NFC..." autofocus>
         </div>
 
         <div class="tablero-grid">
@@ -51,7 +40,7 @@
                     {% for llave in disponibles %}
                     <div class="tarjeta-llave disponible">
                         <h4>{{ llave.oficina.nombre }}</h4>
-                        <span class="badge">Disponible</span>
+                        <span class="badge badge-verde">Disponible</span>
                     </div>
                     {% empty %}
                     <p class="mensaje-vacio">No hay llaves disponibles.</p>
@@ -65,7 +54,7 @@
                     {% for llave in en_uso %}
                     <div class="tarjeta-llave en-uso">
                         <h4>{{ llave.oficina.nombre }}</h4>
-                        <span class="badge">En Uso</span>
+                        <span class="badge badge-naranja">En Uso</span>
                     </div>
                     {% empty %}
                     <p class="mensaje-vacio">No hay llaves entregadas.</p>
@@ -74,31 +63,34 @@
             </section>
         </div>
     </main>
-<div id="modal-nfc" class="modal-overlay oculto">
-    <div class="modal-contenido">
-        
-        <div class="modal-cabecera">
-            <h3 id="modal-titulo">Retiro de Llave</h3>
-            <span id="modal-subtitulo" class="badge">Sala de Máquinas</span>
-        </div>
-        
-        <div class="modal-cuerpo">
-            <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado y presione Enter.</p>
-            <input type="text" id="input-autorizado" placeholder="Ej: 12345" autocomplete="off">
-            <p id="modal-error" class="mensaje-error oculto">El legajo ingresado no existe.</p>
-            <div id="datos-autorizado" class="datos-autorizado oculto">
-                <strong id="nombre-autorizado"></strong>
-                <span id="tipo-autorizado" class="badge"></span>
+
+    <div id="modal-nfc" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3 id="modal-titulo">Retiro de Llave</h3>
+                <span id="modal-subtitulo" class="badge badge-gris">Sector</span>
+            </div>
+            
+            <div class="modal-cuerpo">
+                <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado y presione Enter.</p>
+                <input type="text" id="input-autorizado" placeholder="Ej: 12345" autocomplete="off">
+                <p id="modal-error" class="mensaje-error oculto">El legajo ingresado no existe.</p>
+                
+                <div id="datos-autorizado" class="datos-autorizado oculto">
+                    <strong id="nombre-autorizado"></strong>
+                    <span id="tipo-autorizado" class="badge badge-gris"></span>
+                </div>
+            </div>
+            
+            <div class="modal-pie">
+                <button type="button" class="btn-secundario" id="btn-cancelar">Cancelar</button>
+                <button type="button" class="btn-primario" id="btn-confirmar" disabled>Confirmar</button>
             </div>
         </div>
-        
-        <div class="modal-pie">
-            <button type="button" class="btn-secundario" id="btn-cancelar">Cancelar</button>
-            <button type="button" class="btn-primario" id="btn-confirmar" disabled>Confirmar</button>
-        </div>
-        
     </div>
-</div>
-</body>
-</html>
+
+{% endblock %}
+
+{% block scripts %}
 <script src="{% static 'puesto/js/escaner.js' %}"></script>
+{% endblock %}

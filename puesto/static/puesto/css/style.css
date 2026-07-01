@@ -1,417 +1,178 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 /* --- VARIABLES Y RESETEO --- */
 :root {
-    --color-sidebar: #7a2828; /* El rojo oscuro de tu diseño */
+    --color-sidebar: #7a2828; 
     --color-sidebar-hover: #5e1c1c;
-    --color-fondo: #f4f6f8;
-    --color-texto: #333333;
-    --color-disponible: #10b981; /* Verde */
-    --color-en-uso: #f59e0b;     /* Naranja */
+    --bg-fondo: #f8fafc;
+    --color-texto: #334155;
+    --color-borde: #e2e8f0;
+    --color-disponible: #10b981; 
+    --color-en-uso: #f59e0b;     
+    --peligro: #ef4444;
+    --sombra: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.05);
 }
 
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-family: 'Inter', sans-serif;
 }
 
-body {
-    background-color: var(--color-fondo);
-}
+body { background-color: var(--bg-fondo); color: var(--color-texto); }
 
-/* Layout exclusivo para páginas CON sidebar (dashboard) */
-.layout-dashboard {
-    display: grid;
-    /* Divide la pantalla: 280px para el menú, el resto para el contenido */
-    grid-template-columns: 280px 1fr; 
-    height: 100vh;
-}
+/* --- UTILIDADES COMUNES --- */
+.container { max-width: 1200px; margin: 0 auto; }
+.centered-viewport { display: flex; justify-content: center; align-items: center; min-height: 100vh; }
 
-/* --- SIDEBAR (Menú Lateral) --- */
+/* --- BOTONES MODERNOS --- */
+.btn-primario, .btn-secundario, .btn-login, .btn-cerrar {
+    padding: 10px 16px;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 14px;
+    cursor: pointer;
+    border: none;
+    text-decoration: none;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.btn-primario { background-color: var(--color-sidebar); color: white; }
+.btn-primario:hover { background-color: var(--color-sidebar-hover); }
+.btn-primario:disabled { background-color: #cbd5e1; cursor: not-allowed; }
+.btn-secundario { background-color: white; border: 1px solid var(--color-borde); color: var(--color-texto); }
+.btn-secundario:hover { background-color: #f1f5f9; }
+
+/* --- BADGES (Etiquetas) --- */
+.badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; display: inline-block;}
+.badge-verde { background: #dcfce7; color: #166534; }
+.badge-naranja { background: #fef3c7; color: #92400e; }
+.badge-gris { background: #f1f5f9; color: #475569; }
+.badge-admin { background: #fef08a; color: #854d0e; }
+.badge-agente { background: #dbeafe; color: #1e40af; }
+
+/* --- LAYOUT PRINCIPAL (Dashboard) --- */
+.layout-dashboard { display: grid; grid-template-columns: 280px 1fr; height: 100vh; overflow: hidden;}
+
 .sidebar {
     background-color: var(--color-sidebar);
     color: white;
     display: flex;
     flex-direction: column;
-    justify-content: space-between; /* Empuja un bloque arriba y otro abajo */
+    justify-content: space-between;
     padding: 32px 24px;
 }
-
-.logo {
-    font-size: 24px;
-    margin-bottom: 48px;
-    letter-spacing: 1px;
-}
-
-.menu-links {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
+.logo { font-size: 24px; margin-bottom: 48px; letter-spacing: 1px; font-weight: 700; }
+.menu-links { display: flex; flex-direction: column; gap: 8px; }
 .menu-links a {
-    color: rgba(255, 255, 255, 0.8);
-    text-decoration: none;
-    font-weight: 500;
-    padding: 12px 16px;
-    border-radius: 8px;
-    transition: 0.2s;
+    color: rgba(255, 255, 255, 0.8); text-decoration: none; font-weight: 500;
+    padding: 12px 16px; border-radius: 8px; transition: 0.2s;
 }
+.menu-links a:hover, .menu-links a.activo { background-color: var(--color-sidebar-hover); color: white; }
+.sidebar-inferior { border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 24px; display: flex; flex-direction: column; gap: 16px; }
+.usuario-info small { color: rgba(255, 255, 255, 0.6); display: block; margin-top: 4px;}
+.btn-cerrar { background: rgba(255, 255, 255, 0.1); width: 100%; text-align: left; justify-content: flex-start;}
+.btn-cerrar:hover { background: rgba(255, 255, 255, 0.2); }
 
-.menu-links a:hover, .menu-links a.activo {
-    background-color: var(--color-sidebar-hover);
-    color: white;
+.contenido-principal { padding: 40px; overflow-y: auto; height: 100vh; }
+.cabecera-pagina { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; }
+.cabecera-pagina h2 { margin: 0; font-size: 24px; color: #0f172a; }
+.subtitulo-pagina { color: #64748b; margin-top: 4px; font-size: 14px; }
+
+/* --- TABLAS MODERNAS --- */
+.contenedor-tabla {
+    background: white; border-radius: 12px; box-shadow: var(--sombra);
+    overflow: hidden; border: 1px solid var(--color-borde); margin-bottom: 24px;
 }
-
-.sidebar-inferior {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    padding-top: 24px;
+.cabecera-tabla-acciones {
+    padding: 16px 20px; border-bottom: 1px solid var(--color-borde);
+    display: flex; justify-content: space-between; align-items: center; background: #fff;
 }
+.cabecera-tabla-acciones h3 { margin: 0; font-size: 16px; color: #0f172a; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th { background: #f8fafc; padding: 14px 20px; font-weight: 600; font-size: 13px; color: #475569; text-transform: uppercase; border-bottom: 1px solid var(--color-borde); }
+td { padding: 16px 20px; font-size: 14px; border-bottom: 1px solid var(--color-borde); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover { background-color: #f8fafc; }
+.link-accion { color: var(--color-sidebar); font-weight: 600; text-decoration: none; margin-right: 12px; transition: 0.2s;}
+.link-accion:hover { color: var(--color-sidebar-hover); }
+.link-peligro { color: var(--peligro); font-weight: 600; text-decoration: none; }
 
-.btn-cerrar {
-    background: rgba(255, 255, 255, 0.1);
-    color: white;
-    border: none;
-    padding: 10px 16px;
-    border-radius: 8px;
-    cursor: pointer;
-    width: 100%;
-    text-align: left;
-    font-size: 15px;
-    transition: 0.2s;
+/* --- FORMULARIOS --- */
+.tarjeta-form { background: white; padding: 24px; border-radius: 12px; box-shadow: var(--sombra); border: 1px solid var(--color-borde); }
+.tarjeta-form h3 { margin-bottom: 16px; color: var(--color-sidebar); border-bottom: 1px solid var(--color-borde); padding-bottom: 12px; }
+.campo-form { margin-bottom: 16px; }
+.campo-form label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #475569; }
+.campo-form input, .campo-form select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--color-borde);
+    border-radius: 6px; font-size: 14px; outline: none; transition: 0.2s;
 }
+.campo-form input:focus, .campo-form select:focus { border-color: var(--color-sidebar); box-shadow: 0 0 0 3px rgba(122, 40, 40, 0.1); }
+.errorlist, .error { color: var(--peligro); list-style: none; padding: 0; font-size: 12px; margin-top: 4px; font-weight: 500;}
 
-.btn-cerrar:hover {
-    background: rgba(255, 255, 255, 0.2);
+/* --- GRILLA DE FILTROS (Historial) --- */
+.grilla-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; align-items: flex-end; }
+.acciones-filtros { display: flex; justify-content: flex-end; gap: 16px; margin-top: 20px; border-top: 1px solid var(--color-borde); padding-top: 20px; }
+
+/* --- TABS (Configuración) --- */
+.tabs-nav { display: flex; gap: 8px; border-bottom: 1px solid var(--color-borde); margin-bottom: 24px; overflow-x: auto; }
+.tab-btn {
+    padding: 12px 20px; background: transparent; border: none; border-bottom: 2px solid transparent;
+    color: #64748b; font-size: 15px; font-weight: 600; cursor: pointer; transition: 0.2s;
 }
+.tab-btn:hover { color: var(--color-sidebar); }
+.tab-btn.activo { color: var(--color-sidebar); border-bottom-color: var(--color-sidebar); }
+.tab-panel { display: none; animation: fadeIn 0.3s; }
+.tab-panel.activo { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
-
-.usuario-info {
-    display: flex;
-    flex-direction: column;
-}
-
-.usuario-info small {
-    color: rgba(255, 255, 255, 0.6);
-}
-
-/* --- ÁREA PRINCIPAL --- */
-.contenido-principal {
-    padding: 40px;
-    overflow-y: auto; /* Permite hacer scroll si hay muchas llaves */
-}
-
-/* Barra del escáner */
-.barra-escaner input {
-    width: 100%;
-    padding: 24px;
-    font-size: 20px;
-    border: 2px solid #e2e8f0;
-    border-radius: 12px;
-    margin-bottom: 40px;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-    outline: none;
-    transition: border-color 0.2s;
-}
-
-.barra-escaner input:focus {
-    border-color: var(--color-sidebar);
-}
-
-/* Grillas de Llaves */
-.tablero-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr; /* Dos columnas gigantes: Disponibles y En Uso */
-    gap: 40px;
-}
-
-.grilla-tarjetas {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 16px;
-    margin-top: 20px;
-}
-
-.tarjeta-llave {
-    background: white;
-    padding: 20px;
-    border-radius: 12px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    border-left: 4px solid transparent;
-}
-
-.tarjeta-llave h4 {
-    color: var(--color-texto);
-    font-size: 16px;
-}
-
-.badge {
-    align-self: flex-start;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: bold;
-}
-
-/* Estados */
+/* --- COMPONENTES DEL DASHBOARD --- */
+.barra-escaner input { width: 100%; padding: 20px; font-size: 18px; border: 2px solid var(--color-borde); border-radius: 12px; margin-bottom: 32px; box-shadow: var(--sombra); outline: none; transition: 0.2s; }
+.barra-escaner input:focus { border-color: var(--color-sidebar); box-shadow: 0 0 0 4px rgba(122, 40, 40, 0.1); }
+.tablero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.seccion-llaves h3 { color: #0f172a; margin-bottom: 16px; font-size: 18px; }
+.grilla-tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.tarjeta-llave { background: white; padding: 20px; border-radius: 12px; box-shadow: var(--sombra); border: 1px solid var(--color-borde); display: flex; flex-direction: column; gap: 12px; border-left: 4px solid transparent; }
+.tarjeta-llave h4 { color: var(--color-texto); font-size: 15px; }
 .tarjeta-llave.disponible { border-left-color: var(--color-disponible); }
-.tarjeta-llave.disponible .badge { background-color: #d1fae5; color: #065f46; }
-
 .tarjeta-llave.en-uso { border-left-color: var(--color-en-uso); }
-.tarjeta-llave.en-uso .badge { background-color: #fef3c7; color: #92400e; }
+.mensaje-vacio { color: #94a3b8; font-size: 14px; font-style: italic; }
 
-/* =========================================
-   MODAL FLOTANTE (Overlay y Contenido)
-========================================= */
-
+/* --- MODAL FLOTANTE --- */
 .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background-color: rgba(0, 0, 0, 0.6); /* Oscurece el fondo al 60% */
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000; /* Asegura que tape absolutamente todo */
-    
-    /* Animación suave de aparición */
-    opacity: 1;
-    transition: opacity 0.2s ease;
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(15, 23, 42, 0.6); backdrop-filter: blur(4px);
+    display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 1; transition: opacity 0.2s ease;
 }
-
-/* Esta es la clase clave. Si el div la tiene, se vuelve invisible y no se puede clickear */
-.modal-overlay.oculto {
-    opacity: 0;
-    pointer-events: none;
-}
-
+.modal-overlay.oculto { opacity: 0; pointer-events: none; visibility: hidden;}
 .modal-contenido {
-    background: white;
-    width: 100%;
-    max-width: 450px;
-    border-radius: 16px;
-    padding: 32px;
-    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
-    
-    /* Efecto de que "cae" un poquito desde arriba */
-    transform: translateY(0);
-    transition: transform 0.3s ease;
+    background: white; width: 100%; max-width: 450px; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+    transform: translateY(0) scale(1); transition: all 0.3s ease; overflow: hidden;
 }
+.modal-overlay.oculto .modal-contenido { transform: translateY(-20px) scale(0.95); }
+.modal-cabecera { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid var(--color-borde); }
+.modal-cabecera h3 { color: var(--color-texto); font-size: 18px; margin: 0; }
+.btn-cerrar-modal { background: none; border: none; font-size: 24px; color: #94a3b8; cursor: pointer; line-height: 1;}
+.btn-cerrar-modal:hover { color: #0f172a; }
+.modal-cuerpo { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.modal-cuerpo p { color: #64748b; font-size: 14px; margin: 0;}
+.modal-cuerpo input { padding: 14px; font-size: 16px; border: 2px solid var(--color-borde); border-radius: 8px; outline: none; transition: 0.2s; width: 100%; box-sizing: border-box;}
+.modal-cuerpo input:focus { border-color: var(--color-sidebar); }
+.mensaje-error { color: var(--peligro) !important; font-size: 13px !important; font-weight: 500; margin-top: -8px; }
+.mensaje-error.oculto { display: none; }
+.datos-autorizado { background-color: #f8fafc; border: 1px solid var(--color-borde); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.datos-autorizado.oculto { display: none; }
+.datos-autorizado strong { color: var(--color-sidebar); font-size: 16px; }
+.modal-pie { padding: 16px 24px; border-top: 1px solid var(--color-borde); display: flex; justify-content: flex-end; gap: 12px; background-color: #f8fafc;}
 
-.modal-overlay.oculto .modal-contenido {
-    transform: translateY(-20px);
-}
-
-/* --- ESTRUCTURA INTERNA DEL MODAL --- */
-
-.modal-cabecera {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid #e2e8f0;
-}
-
-.modal-cabecera h3 {
-    color: var(--color-texto);
-    font-size: 20px;
-}
-
-.modal-cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    margin-bottom: 32px;
-}
-
-.modal-cuerpo p {
-    color: #64748b;
-    font-size: 15px;
-}
-
-.modal-cuerpo input {
-    padding: 16px;
-    font-size: 18px;
-    border: 2px solid #e2e8f0;
-    border-radius: 8px;
-    outline: none;
-    transition: border-color 0.2s;
-}
-
-.modal-cuerpo input:focus {
-    border-color: var(--color-sidebar); /* Usa el rojo institucional */
-}
-
-/* Estilos para alertas de error */
-.mensaje-error {
-    color: #ef4444 !important;
-    font-size: 14px !important;
-    font-weight: 500;
-    margin-top: -8px;
-}
-
-.mensaje-error.oculto {
-    display: none;
-}
-
-/* Panel con los datos del autorizado encontrado al buscar legajo/DNI */
-.datos-autorizado {
-    background-color: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    border-radius: 8px;
-    padding: 12px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.datos-autorizado.oculto {
-    display: none;
-}
-
-.datos-autorizado strong {
-    color: #166534;
-    font-size: 16px;
-}
-
-/* --- BOTONES --- */
-
-.modal-pie {
-    display: flex;
-    justify-content: flex-end; /* Tira los botones hacia la derecha */
-    gap: 12px;
-}
-
-.modal-pie button {
-    padding: 12px 24px;
-    border-radius: 8px;
-    font-weight: 600;
-    font-size: 15px;
-    cursor: pointer;
-    border: none;
-    transition: background-color 0.2s;
-}
-
-.btn-secundario {
-    background-color: #f1f5f9;
-    color: #475569;
-}
-
-.btn-secundario:hover {
-    background-color: #e2e8f0;
-}
-
-.btn-primario {
-    background-color: var(--color-sidebar);
-    color: white;
-}
-
-.btn-primario:hover {
-    background-color: var(--color-sidebar-hover);
-}
-
-.btn-primario:disabled {
-    background-color: #cbd5e1;
-    cursor: not-allowed;
-}
-
-/* =========================================
-   PANTALLAS DE LOGIN Y REGISTRO
-========================================= */
-
-/* --- Layout exclusivo para el Login --- */
-.layout-login {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 100vh;
-    background-color: var(--color-sidebar);
-    margin: 0;
-    /* Sobreescribe el display: grid del body general */
-    display: flex !important; 
-}
-
-.login-caja {
-    background: white;
-    padding: 40px;
-    border-radius: 16px;
-    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-    width: 100%;
-    max-width: 400px;
-    text-align: center;
-}
-
-.login-caja h2 {
-    color: var(--color-texto);
-    margin-bottom: 8px;
-}
-
-.login-caja p {
-    color: #64748b;
-    margin-bottom: 32px;
-    font-size: 14px;
-}
-
-.input-login {
-    width: 100%;
-    padding: 14px;
-    margin-bottom: 16px;
-    border: 2px solid #e2e8f0;
-    border-radius: 8px;
-    font-size: 16px;
-    outline: none;
-    transition: 0.2s;
-}
-
-.input-login:focus {
-    border-color: var(--color-sidebar);
-}
-
-.btn-login {
-    width: 100%;
-    padding: 14px;
-    background-color: var(--color-sidebar);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    font-size: 16px;
-    font-weight: bold;
-    cursor: pointer;
-    transition: 0.2s;
-}
-
-.btn-login:hover {
-    background-color: var(--color-sidebar-hover);
-}
-
-/* --- Formulario de Registro (Admin) --- */
-.contenedor-formulario {
-    max-width: 500px;
-    margin: 40px auto;
-    background: white;
-    padding: 32px;
-    border-radius: 12px;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
-}
-
-.input-formulario {
-    width: 100%;
-    padding: 12px;
-    margin-top: 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 6px;
-    font-family: inherit;
-}
-
-.grupo-campo {
-    margin-bottom: 20px;
-}
+/* --- LOGIN Y SELECCIÓN --- */
+.layout-login { display: flex !important; justify-content: center; align-items: center; height: 100vh; background-color: var(--bg-fondo); margin: 0; }
+.login-caja { background: white; padding: 40px; border-radius: 16px; box-shadow: var(--sombra); width: 100%; max-width: 400px; text-align: center; border: 1px solid var(--color-borde);}
+.login-caja h2 { color: var(--color-sidebar); margin-bottom: 8px; font-size: 24px;}
+.login-caja p { color: #64748b; margin-bottom: 32px; font-size: 14px; }
+.input-login { width: 100%; padding: 14px; margin-bottom: 16px; border: 1px solid var(--color-borde); border-radius: 8px; font-size: 15px; outline: none; transition: 0.2s; }
+.input-login:focus { border-color: var(--color-sidebar); box-shadow: 0 0 0 3px rgba(122, 40, 40, 0.1); }
+.btn-login { width: 100%; padding: 14px; background-color: var(--color-sidebar); color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+.btn-login:hover { background-color: var(--color-sidebar-hover); }
