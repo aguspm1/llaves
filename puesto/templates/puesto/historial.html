@@ -36,9 +36,9 @@
             <tr style="background: var(--color-sidebar); color: white;">
                 <th style="padding: 10px;">Oficina</th>
                 <th style="padding: 10px;">Retiró</th>
-                <th style="padding: 10px;">Fecha y Hora Retiro</th>
+                <th style="padding: 10px;">Fecha/Hora Retiro</th>
                 <th style="padding: 10px;">Agente Entrega</th>
-                <th style="padding: 10px;">Fecha Devolución</th>
+                <th style="padding: 10px;">Devolvió</th> <th style="padding: 10px;">Fecha Devolución</th>
                 <th style="padding: 10px;">Agente Recibe</th>
             </tr>
             {% for mov in movimientos %}
@@ -47,13 +47,14 @@
                 <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.autorizado.nombre_completo }}</td>
                 <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
                 <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                
+                <td style="padding: 10px; border-bottom: 1px solid #ccc; font-weight: bold;">
+                    {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
+                </td>
+                
                 <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
                 <td style="padding: 10px; border-bottom: 1px solid #ccc;">{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
             </tr>
-            {% empty %}
-            <tr><td colspan="6" class="mensaje-vacio" style="padding: 20px;">No hay movimientos registrados.</td></tr>
-            {% endfor %}
-        </table>
     </main>
 
 </body>

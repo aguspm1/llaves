@@ -86,6 +86,7 @@ class RegistroMovimiento(models.Model):
     llave = models.ForeignKey(Llave, on_delete=models.CASCADE)
     autorizado = models.ForeignKey(Autorizado, on_delete=models.CASCADE)
     agente_entrega = models.ForeignKey(Usuario, related_name='entregas', on_delete=models.SET_NULL, null=True)
+    autorizado_devolucion = models.ForeignKey(Autorizado, related_name='devoluciones', on_delete=models.SET_NULL, null=True, blank=True)
     agente_recibe = models.ForeignKey(Usuario, related_name='recepciones', on_delete=models.SET_NULL, null=True, blank=True)
     fecha_retiro = models.DateTimeField(auto_now_add=True)
     fecha_devolucion = models.DateTimeField(null=True, blank=True)

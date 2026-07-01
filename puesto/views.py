@@ -213,27 +213,26 @@ def confirmar_retiro(request):
             if not autorizado:
                 return JsonResponse({'status': 'error', 'mensaje': 'Autorizado no encontrado'})
 
-            # --- NUEVA LÓGICA DE DEVOLUCIÓN ---
+        # --- LÓGICA DE DEVOLUCIÓN ---
             if llave.estado == 'En Uso':
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
                 if movimiento:
-                    # REGLA DE NEGOCIO: Validar que el que devuelve sea el mismo que retiró
-                    if movimiento.autorizado.id != autorizado.id:
-                        return JsonResponse({
-                            'status': 'error', 
-                            'mensaje': f'La llave fue retirada por {movimiento.autorizado.nombre_completo}. No puede ser devuelta por {autorizado.nombre_completo}.'
-                        })
-                    
+                    # Registramos los datos de cierre completos
                     movimiento.fecha_devolucion = timezone.now()
                     movimiento.agente_recibe = request.user
+                    movimiento.autorizado_devolucion = autorizado # <--- GUARDAMOS AL AUTORIZADO FÍSICO
                     movimiento.save()
                     
                     llave.estado = 'Disponible'
                     llave.save()
-                    # Mantenemos el soporte de ráfaga para Maestranza en la devolución
-                    return JsonResponse({'status': 'success', 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 'autorizado_nombre': autorizado.nombre_completo, 'mensaje': 'Devolución confirmada'})
+                    
+                    return JsonResponse({
+                        'status': 'success', 
+                        'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 
+                        'autorizado_nombre': autorizado.nombre_completo, 
+                        'mensaje': 'Devolución confirmada'
+                    })
                 return JsonResponse({'status': 'error', 'mensaje': 'No hay retiro previo activo'})
-
             # --- LÓGICA DE RETIRO (La que ya tenías) ---
             if autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
                 return JsonResponse({
