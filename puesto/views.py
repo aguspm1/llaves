@@ -76,8 +76,14 @@ def editar_usuario(request, id):
             messages.success(request, 'Usuario actualizado correctamente.')
             return redirect('registrar_usuario')
     else:
-        # Pre-seleccionamos el rol correcto en el desplegable
-        initial_rol = 'ADMIN' if registro.es_admin else 'AGENTE'
+        # Lógica para adivinar el rol previo:
+        if registro.es_admin:
+            initial_rol = 'ADMIN'
+        elif not registro.legajo:
+            initial_rol = 'AGENTE_CONTRATADO'
+        else:
+            initial_rol = 'AGENTE'
+            
         form = RegistroUsuarioForm(instance=registro, initial={'rol': initial_rol})
         
     return render(request, 'puesto/editar_generico.html', {
@@ -154,7 +160,7 @@ def dashboard_guardia(request):
         nombre_puesto = f"{puesto.nombre} - {puesto.edificio.nombre}"
 
     contexto = {
-        'disponibles': llaves.filter(estado='Disponible'),
+        'disponibles': llaves.filter(estado='Disponible').order_by('oficina__nombre'),
         'en_uso': llaves.filter(estado='En Uso'),
         'puesto_actual': nombre_puesto,
     }
@@ -166,36 +172,26 @@ def procesar_nfc(request):
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
         data, error_response = leer_json_request(request)
-        if error_response is not None:
-            return error_response
+        if error_response is not None: return error_response
 
         try:
             codigo = (data.get('codigo_nfc') or '').strip()
-            if not codigo:
-                return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
-
+            if not codigo: return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
             llave = Llave.objects.get(codigo_nfc=codigo)
             
+            # NUEVO: Bloquear si la llave es de otro edificio y no es admin
+            if not request.user.es_admin:
+                puesto_id = request.session.get('puesto_id')
+                puesto = PuestoSeguridad.objects.filter(id=puesto_id).first()
+                if puesto and llave.oficina.edificio_id != puesto.edificio_id:
+                    return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio y no puede gestionarse desde aquí.'})
+
             if llave.estado == 'Disponible':
-                return JsonResponse({
-                    'status': 'success',
-                    'action': 'retiro_pendiente',
-                    'sector': llave.oficina.nombre,
-                    'es_maestranza': False,
-                })
+                return JsonResponse({'status': 'success', 'action': 'retiro_pendiente', 'sector': llave.oficina.nombre, 'es_maestranza': False})
             else:
-                # Buscamos quién tiene la llave
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
                 quien_la_tenia = movimiento.autorizado.nombre_completo if movimiento else "Desconocido"
-                
-                # Ahora NO la devolvemos automáticamente, pedimos confirmación
-                return JsonResponse({
-                    'status': 'success', 
-                    'action': 'devolucion_pendiente', 
-                    'sector': llave.oficina.nombre,
-                    'autorizado_previo': quien_la_tenia,
-                    'es_maestranza': False,
-                })
+                return JsonResponse({'status': 'success', 'action': 'devolucion_pendiente', 'sector': llave.oficina.nombre, 'autorizado_previo': quien_la_tenia, 'es_maestranza': False})
         except Llave.DoesNotExist:
             return JsonResponse({'status': 'error', 'mensaje': 'Llave no reconocida'})
     return JsonResponse({'status': 'error', 'mensaje': 'Método no permitido'}, status=405)
@@ -207,6 +203,8 @@ def buscar_autorizado(request):
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
 
     identificador = (request.GET.get('identificador') or '').strip()
+    codigo_llave = (request.GET.get('llave') or '').strip() # Recibimos la llave que se escaneó
+
     if not identificador:
         return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un legajo o DNI'})
 
@@ -215,6 +213,18 @@ def buscar_autorizado(request):
 
     if not autorizado:
         return JsonResponse({'status': 'error', 'mensaje': 'No existe un autorizado activo con ese legajo/DNI'})
+
+    # NUEVO: Validar oficina directamente al buscar (Mejora la experiencia del guardia)
+    if codigo_llave and autorizado.tipo != 'MAESTRANZA':
+        llave = Llave.objects.filter(codigo_nfc=codigo_llave).first()
+        # Solo bloqueamos si es un Retiro (Disponible). Si está devolviendo, dejamos pasar.
+        if llave and llave.estado == 'Disponible':
+            if autorizado.oficina_id != llave.oficina_id:
+                oficina_real = autorizado.oficina.nombre if autorizado.oficina else "ninguna oficina"
+                return JsonResponse({
+                    'status': 'error', 
+                    'mensaje': f'Bloqueado: No puede retirar esta llave.'
+                })
 
     return JsonResponse({
         'status': 'success',
@@ -227,72 +237,57 @@ def buscar_autorizado(request):
 
 @csrf_exempt
 def confirmar_retiro(request):
-    if not request.user.is_authenticated:
-        return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
+    if not request.user.is_authenticated: return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
         data, error_response = leer_json_request(request)
-        if error_response is not None:
-            return error_response
+        if error_response is not None: return error_response
 
         try:
             codigo = (data.get('codigo_nfc') or '').strip()
-            if not codigo:
-                return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
-
             autorizado_id = data.get('autorizado_id')
             identificador = data.get('identificador')
             llave = Llave.objects.get(codigo_nfc=codigo)
 
-            # Buscamos al autorizado que acaban de escanear
+            # NUEVO: Bloqueo de edificio por seguridad
+            if not request.user.es_admin:
+                puesto_id = request.session.get('puesto_id')
+                puesto = PuestoSeguridad.objects.filter(id=puesto_id).first()
+                if puesto and llave.oficina.edificio_id != puesto.edificio_id:
+                    return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio.'})
+
             if autorizado_id:
                 autorizado = Autorizado.objects.filter(id=autorizado_id, activo=True).first()
             else:
                 autorizado = Autorizado.objects.filter(legajo=identificador, activo=True).first() or \
                              Autorizado.objects.filter(dni=identificador, activo=True).first()
             
-            if not autorizado:
-                return JsonResponse({'status': 'error', 'mensaje': 'Autorizado no encontrado'})
+            if not autorizado: return JsonResponse({'status': 'error', 'mensaje': 'Autorizado no encontrado'})
 
-        # --- LÓGICA DE DEVOLUCIÓN ---
             if llave.estado == 'En Uso':
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
                 if movimiento:
-                    # Registramos los datos de cierre completos
                     movimiento.fecha_devolucion = timezone.now()
                     movimiento.agente_recibe = request.user
-                    movimiento.autorizado_devolucion = autorizado # <--- GUARDAMOS AL AUTORIZADO FÍSICO
+                    movimiento.autorizado_devolucion = autorizado 
                     movimiento.save()
-                    
                     llave.estado = 'Disponible'
                     llave.save()
-                    
-                    return JsonResponse({
-                        'status': 'success', 
-                        'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 
-                        'autorizado_nombre': autorizado.nombre_completo, 
-                        'mensaje': 'Devolución confirmada'
-                    })
+                    return JsonResponse({'status': 'success', 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 'autorizado_nombre': autorizado.nombre_completo, 'mensaje': 'Devolución confirmada'})
                 return JsonResponse({'status': 'error', 'mensaje': 'No hay retiro previo activo'})
-            # --- LÓGICA DE RETIRO (La que ya tenías) ---
-            if autorizado.tipo == 'MAESTRANZA':
-                pass
-            elif autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
-                return JsonResponse({
-                    'status': 'error',
-                    'mensaje': f'{autorizado.nombre_completo} pertenece a {autorizado.oficina.nombre} y no puede retirar esta llave de otra oficina.'
-                })
+
+            # NUEVO: Bloqueo estricto por oficina (Soluciona el bug de retiro)
+            if autorizado.tipo != 'MAESTRANZA':
+                if autorizado.oficina_id != llave.oficina_id:
+                    return JsonResponse({
+                        'status': 'error',
+                        'mensaje': f'{autorizado.nombre_completo} pertenece a otra oficina y no puede retirar esta llave.'
+                    })
 
             RegistroMovimiento.objects.create(llave=llave, autorizado=autorizado, agente_entrega=request.user)
             llave.estado = 'En Uso'
             llave.save()
 
-            return JsonResponse({
-                'status': 'success', 
-                'es_maestranza': (autorizado.tipo == 'MAESTRANZA'),
-                'autorizado_id': autorizado.id,
-                'autorizado_nombre': autorizado.nombre_completo,
-                'mensaje': 'Retiro registrado'
-            })
+            return JsonResponse({'status': 'success', 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 'autorizado_id': autorizado.id, 'autorizado_nombre': autorizado.nombre_completo, 'mensaje': 'Retiro registrado'})
         except Exception as e:
             return JsonResponse({'status': 'error', 'mensaje': str(e)})
     return JsonResponse({'status': 'error'}, status=405)
@@ -304,11 +299,14 @@ def confirmar_retiro(request):
 
 @login_required(login_url='login')
 def historial(request):
-    """Historial de movimientos avanzado con filtros múltiples."""
-    # Traemos las relaciones para optimizar las consultas a la base de datos
     movimientos = RegistroMovimiento.objects.select_related(
         'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe', 'autorizado_devolucion'
     ).order_by('-fecha_retiro')
+
+    if not request.user.es_admin:
+        puesto_id = request.session.get('puesto_id')
+        puesto = get_object_or_404(PuestoSeguridad, id=puesto_id)
+        movimientos = movimientos.filter(llave__oficina__edificio=puesto.edificio)
 
     # 1. Captura de filtros de Fecha
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
@@ -460,6 +458,7 @@ def configuracion_sistema(request):
         'autorizados': Autorizado.objects.filter(activo=True).order_by('nombre_completo'),
         'edificios': Edificio.objects.all().order_by('nombre'),
         'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
+        'maestranzas': Autorizado.objects.filter(tipo='MAESTRANZA', activo=True).order_by('nombre_completo'),
     }
     return render(request, 'puesto/configuracion.html', contexto)
 
@@ -547,3 +546,21 @@ def editar_llave(request, id):
         'titulo': 'Editar Llave NFC', 
         'url_volver': 'configuracion_sistema'
     })
+
+@user_passes_test(es_administrador, login_url='/')
+def eliminar_autorizado(request, id):
+    get_object_or_404(Autorizado, id=id).delete()
+    messages.success(request, 'Personal eliminado correctamente.')
+    return redirect('configuracion_sistema')
+
+@user_passes_test(es_administrador, login_url='/')
+def eliminar_puesto(request, id):
+    get_object_or_404(PuestoSeguridad, id=id).delete()
+    messages.success(request, 'Puesto eliminado correctamente.')
+    return redirect('configuracion_sistema')
+
+@user_passes_test(es_administrador, login_url='/')
+def eliminar_llave(request, id):
+    get_object_or_404(Llave, id=id).delete()
+    messages.success(request, 'Llave eliminada correctamente.')
+    return redirect('configuracion_sistema')

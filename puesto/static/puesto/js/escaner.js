@@ -1,7 +1,6 @@
 (function(){
     'use strict';
 
-    // Grab elements only when present
     const inputNfc = document.getElementById('input-nfc');
     const modal = document.getElementById('modal-nfc');
     const modalTitulo = document.getElementById('modal-titulo');
@@ -13,43 +12,59 @@
     const tipoAutorizado = document.getElementById('tipo-autorizado');
     const btnCancelar = document.getElementById('btn-cancelar');
     const btnConfirmar = document.getElementById('btn-confirmar');
-    const modalMensaje = document.getElementById('modal-mensaje');
-    const switchMultiples = document.getElementById('modo-multiples');
 
     let llaveActiva = "";
     let autorizadoValidado = null;
     let maestranzaActiva = null;
     let modoMaestranza = false;
-    let modoMultiples = false;
 
-    // Helper to get CSRF token (uses main.js getCookie if available)
     function getCsrf() {
         if (window.getCookie) return window.getCookie('csrftoken');
-        // fallback
         const m = document.cookie.match(/(^|; )csrftoken=([^;]+)/);
         return m ? decodeURIComponent(m[2]) : null;
     }
 
-    if (switchMultiples) {
-        switchMultiples.addEventListener('change', function() {
-            modoMultiples = this.checked;
-            if (modoMultiples && modal && !modal.classList.contains('oculto')) {
-                if (modalMensaje) {
-                    modalMensaje.textContent = 'Modo múltiples llaves activado. Escanee las llaves que necesite.';
-                }
-            }
-        });
+    // --- NUEVO: Interfaz flotante para Múltiples Llaves ---
+    function crearUiMaestranza() {
+        if (!document.getElementById('banner-maestranza')) {
+            const banner = document.createElement('div');
+            banner.id = 'banner-maestranza';
+            banner.style.cssText = 'position: fixed; bottom: 32px; right: 32px; background: #10b981; color: white; padding: 16px 24px; border-radius: 12px; z-index: 9999; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); display: none; align-items: center; gap: 20px; font-size: 15px; border: 2px solid #059669;';
+            
+            const texto = document.createElement('div');
+            texto.id = 'banner-texto-maestranza';
+            
+            const btnFin = document.createElement('button');
+            btnFin.textContent = 'Terminar y Actualizar';
+            btnFin.style.cssText = 'background: white; color: #10b981; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s;';
+            btnFin.onmouseover = () => btnFin.style.background = '#f1f5f9';
+            btnFin.onmouseout = () => btnFin.style.background = 'white';
+            btnFin.onclick = () => location.reload(); // Recarga la página al terminar
+
+            banner.appendChild(texto);
+            banner.appendChild(btnFin);
+            document.body.appendChild(banner);
+        }
     }
 
-    // Focus inputNfc when clicking outside modal
+    crearUiMaestranza();
+
+    function mostrarBannerMaestranza(nombre) {
+        const banner = document.getElementById('banner-maestranza');
+        const texto = document.getElementById('banner-texto-maestranza');
+        if (banner && texto) {
+            texto.innerHTML = `<strong>Modo Maestranza: ${nombre}</strong><br>Continúe escaneando llaves...`;
+            banner.style.display = 'flex';
+        }
+    }
+    // --------------------------------------------------------
+
     document.addEventListener('click', (e) => {
         try {
             if (modal && modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar' && inputNfc) {
                 inputNfc.focus();
             }
-        } catch (err) {
-            console.warn('escaner.js click handler error', err);
-        }
+        } catch (err) {}
     });
 
     if (inputNfc) {
@@ -58,7 +73,6 @@
                 e.preventDefault();
                 const codigo = this.value.trim();
                 if (codigo === "") return;
-
                 procesarEscaneoNFC(codigo);
                 this.value = "";
                 llaveActiva = codigo;
@@ -66,59 +80,62 @@
         });
     }
 
-function procesarEscaneoNFC(codigo) {
-    fetch('/api/procesar-nfc/', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCsrf() || ''
-        },
-        body: JSON.stringify({ codigo_nfc: codigo })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.status === 'success') {
-            if (modalSubtitulo) modalSubtitulo.textContent = data.sector || '';
-            limpiarValidacion();
+    function procesarEscaneoNFC(codigo) {
+        fetch('/api/procesar-nfc/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCsrf() || ''
+            },
+            body: JSON.stringify({ codigo_nfc: codigo })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                if (modalSubtitulo) modalSubtitulo.textContent = data.sector || '';
+                limpiarValidacion();
 
-            // Configuramos los textos según la acción
-            if (data.action === 'retiro_pendiente') {
-                if (modalTitulo) modalTitulo.textContent = 'Retiro de Llave';
-                if (modalMensaje) modalMensaje.textContent = 'Ingrese el Legajo o DNI del autorizado y presione Enter.';
-            } else if (data.action === 'devolucion_pendiente') {
-                if (modalTitulo) modalTitulo.textContent = 'Devolución de Llave';
-                if (modalMensaje) modalMensaje.textContent = 'A cargo de: ' + (data.autorizado_previo || '') + '. Ingrese el legajo para confirmar la devolución.';
-            }
-
-            // Exigimos el legajo en ambos casos
-            if (inputAutorizado) {
-                inputAutorizado.style.display = 'block';
-                inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
-            }
-
-            // Si ya está activa la sesión de maestranza, se reutiliza el autorizado
-            if (maestranzaActiva && inputAutorizado) {
-                inputAutorizado.value = maestranzaActiva.identificador;
-                mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
-                modoMaestranza = true;
-            }
-
-            if (modal) modal.classList.remove('oculto');
-
-            setTimeout(() => {
-                if (btnConfirmar && btnConfirmar.disabled && inputAutorizado) {
-                    inputAutorizado.focus();
-                } else if (btnConfirmar) {
-                    btnConfirmar.focus();
+                if (data.action === 'retiro_pendiente') {
+                    if (modalTitulo) modalTitulo.textContent = 'Retiro de Llave';
+                } else if (data.action === 'devolucion_pendiente') {
+                    if (modalTitulo) modalTitulo.textContent = 'Devolución de Llave';
                 }
-            }, 100);
 
-        } else {
-            alert("Error: " + (data.mensaje || 'Respuesta inválida'));
-        }
-    })
-    .catch(error => console.error('Error de conexión:', error));
-}
+                if (inputAutorizado) {
+                    inputAutorizado.style.display = 'block';
+                    inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
+                }
+
+                if (modal) modal.classList.remove('oculto');
+
+                // AUTO-CLICK PARA MAESTRANZA
+                if (maestranzaActiva && inputAutorizado) {
+                    inputAutorizado.value = maestranzaActiva.identificador;
+                    mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
+                    modoMaestranza = true;
+                    
+                    setTimeout(() => { 
+                        if(btnConfirmar && !btnConfirmar.disabled) {
+                            btnConfirmar.click(); 
+                        }
+                    }, 150);
+                }
+
+                setTimeout(() => {
+                    if (btnConfirmar && btnConfirmar.disabled && inputAutorizado && !maestranzaActiva) {
+                        inputAutorizado.focus();
+                    } else if (btnConfirmar && !maestranzaActiva) {
+                        btnConfirmar.focus();
+                    }
+                }, 100);
+
+            } else {
+                alert("Error: " + (data.mensaje || 'Respuesta inválida'));
+                if(inputNfc) inputNfc.focus();
+            }
+        })
+        .catch(error => console.error('Error de conexión:', error));
+    }
 
     if (inputAutorizado) {
         inputAutorizado.addEventListener('keydown', function(e) {
@@ -132,61 +149,64 @@ function procesarEscaneoNFC(codigo) {
     }
 
 function buscarAutorizado(identificador) {
-    ocultarError();
-    fetch('/api/buscar-autorizado/?identificador=' + encodeURIComponent(identificador))
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === 'success') {
-                mostrarAutorizadoValidado(data, identificador);
-            } else {
-                limpiarValidacion();
-                mostrarError(data.mensaje || 'No encontrado');
-            }
-        })
-        .catch(error => {
-            console.error('Error de conexión:', error);
-            mostrarError('Error de conexión');
-        });
-}
-
-function mostrarAutorizadoValidado(data, identificador) {
-    autorizadoValidado = {
-        id: data.id,
-        nombre_completo: data.nombre_completo,
-        tipo: data.tipo,
-        tipo_codigo: data.tipo_codigo,
-        identificador: identificador,
-    };
-    if (nombreAutorizado) nombreAutorizado.textContent = data.nombre_completo || '';
-    if (tipoAutorizado) tipoAutorizado.textContent = data.tipo || '';
-    if (datosAutorizado) datosAutorizado.classList.remove('oculto');
-    if (btnConfirmar) {
-        btnConfirmar.disabled = false;
-        btnConfirmar.focus();
+        ocultarError();
+        // NUEVO: Ahora mandamos el legajo Y TAMBIÉN la llave que está activa en ese momento
+        const url = '/api/buscar-autorizado/?identificador=' + encodeURIComponent(identificador) + '&llave=' + encodeURIComponent(llaveActiva);
+        
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    mostrarAutorizadoValidado(data, identificador);
+                } else {
+                    limpiarValidacion();
+                    // Si es de otra oficina, muestra el error rojo directo en el modal
+                    mostrarError(data.mensaje || 'No encontrado');
+                }
+            })
+            .catch(error => {
+                mostrarError('Error de conexión');
+            });
     }
-}
 
-function limpiarValidacion() {
-    autorizadoValidado = null;
-    if (datosAutorizado) datosAutorizado.classList.add('oculto');
-    if (nombreAutorizado) nombreAutorizado.textContent = "";
-    if (tipoAutorizado) tipoAutorizado.textContent = "";
-    if (btnConfirmar) btnConfirmar.disabled = true;
-    ocultarError();
-}
-
-function mostrarError(mensaje) {
-    if (modalError) {
-        modalError.textContent = mensaje;
-        modalError.classList.remove('oculto');
-    } else {
-        alert(mensaje);
+    function mostrarAutorizadoValidado(data, identificador) {
+        autorizadoValidado = {
+            id: data.id,
+            nombre_completo: data.nombre_completo,
+            tipo: data.tipo,
+            tipo_codigo: data.tipo_codigo,
+            identificador: identificador,
+        };
+        if (nombreAutorizado) nombreAutorizado.textContent = data.nombre_completo || '';
+        if (tipoAutorizado) tipoAutorizado.textContent = data.tipo || '';
+        if (datosAutorizado) datosAutorizado.classList.remove('oculto');
+        if (btnConfirmar) {
+            btnConfirmar.disabled = false;
+            btnConfirmar.focus();
+        }
     }
-}
 
-function ocultarError() {
-    if (modalError) modalError.classList.add('oculto');
-}
+    function limpiarValidacion() {
+        autorizadoValidado = null;
+        if (datosAutorizado) datosAutorizado.classList.add('oculto');
+        if (nombreAutorizado) nombreAutorizado.textContent = "";
+        if (tipoAutorizado) tipoAutorizado.textContent = "";
+        if (btnConfirmar) btnConfirmar.disabled = true;
+        ocultarError();
+    }
+
+    function mostrarError(mensaje) {
+        if (modalError) {
+            modalError.textContent = mensaje;
+            modalError.classList.remove('oculto');
+        } else {
+            alert(mensaje);
+        }
+    }
+
+    function ocultarError() {
+        if (modalError) modalError.classList.add('oculto');
+    }
 
     if (btnCancelar) {
         btnCancelar.addEventListener('click', () => {
@@ -195,17 +215,16 @@ function ocultarError() {
             limpiarValidacion();
             maestranzaActiva = null;
             modoMaestranza = false;
-            if (switchMultiples) switchMultiples.checked = false;
-            modoMultiples = false;
+            const banner = document.getElementById('banner-maestranza');
+            if(banner) banner.style.display = 'none';
             if (inputNfc) inputNfc.focus();
         });
     }
 
     if (btnConfirmar) {
         btnConfirmar.addEventListener('click', () => {
-            // Ambos casos (retiro o devolución) requieren validación ahora
             if (!autorizadoValidado) {
-                alert("Primero ingrese el legajo o DNI y presione Enter para buscar al autorizado.");
+                alert("Primero ingrese el legajo o DNI y presione Enter.");
                 if (inputAutorizado) inputAutorizado.focus();
                 return;
             }
@@ -222,6 +241,7 @@ function ocultarError() {
             .then(data => {
                 if (data.status === 'success') {
                     if (data.es_maestranza || modoMaestranza) {
+                        // MODO MAESTRANZA: Guardar datos, ocultar modal y mostrar banner
                         maestranzaActiva = {
                             id: autorizadoValidado.id,
                             nombre_completo: autorizadoValidado.nombre_completo,
@@ -232,12 +252,20 @@ function ocultarError() {
                         modoMaestranza = true;
                         limpiarValidacion();
                         if (inputAutorizado) inputAutorizado.value = "";
-                        if (modoMultiples && modalMensaje) {
-                            modalMensaje.textContent = 'Modo múltiples llaves activado. Escanee la siguiente llave.';
+                        
+                        // Cerramos el modal de inmediato para dejar libre el teclado
+                        if (modal) modal.classList.add('oculto'); 
+                        
+                        // Mostramos el cartel flotante verde
+                        mostrarBannerMaestranza(maestranzaActiva.nombre_completo);
+                        
+                        // Devolvemos el foco al escáner para que siga leyendo
+                        if (inputNfc) {
+                            inputNfc.value = "";
+                            inputNfc.focus();
                         }
-                        alert((data.mensaje || 'OK') + ". Puede escanear la siguiente llave...");
-                        if (inputNfc) inputNfc.focus();
                     } else {
+                        // MODO NORMAL: Refrescar la pantalla
                         maestranzaActiva = null;
                         if (modal) modal.classList.add('oculto');
                         location.reload(); 
@@ -250,7 +278,6 @@ function ocultarError() {
                 }
             })
             .catch(error => {
-                console.error('Error de conexión:', error);
                 alert('Error de conexión');
             });
         });

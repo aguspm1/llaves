@@ -46,24 +46,27 @@
                         <th>Agente Recibe</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for mov in movimientos %}
-                    <tr>
-                        <td><strong>{{ mov.llave.oficina.nombre }}</strong></td>
-                        <td>{{ mov.autorizado.nombre_completo }}</td>
-                        <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
-                        <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
-                        <td style="font-weight: 600;">{{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}</td>
-                        <td>
-                            {% if mov.fecha_devolucion %} {{ mov.fecha_devolucion|date:"d/m/Y H:i" }}
-                            {% else %} <span class="badge badge-naranja">En Uso</span> {% endif %}
-                        </td>
-                        <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="7" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
-                    {% endfor %} 
-                </tbody>
+<tbody>
+            {% for mov in movimientos %}
+            <tr>
+                <td>{{ mov.llave.oficina.nombre }}</td>
+                <td style="font-weight: bold;">
+                    {{ mov.autorizado.nombre_completo }}<br>
+                    <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
+                </td>
+                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                <td style="font-weight: bold;">
+                    {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
+                    {% if mov.autorizado_devolucion %}
+                        <br><small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado_devolucion.legajo|default:"-" }}</small>
+                    {% endif %}
+                </td>
+                <td>{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
+                <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
             </table> 
         </div>
     </main>

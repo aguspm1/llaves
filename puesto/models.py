@@ -62,7 +62,7 @@ class Autorizado(models.Model):
     TIPO_CHOICES = [
         ('PERSONAL', 'Personal de Oficina'),
         ('MAESTRANZA', 'Maestranza'),
-        ('EXTERNO', 'Externo/Contratado'),
+        ('EXTERNO', 'Contratado'),
     ]
     nombre_completo = models.CharField(max_length=150)
     tipo = models.CharField(max_length=20, choices=TIPO_CHOICES, default='PERSONAL')

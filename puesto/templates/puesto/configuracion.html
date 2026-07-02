@@ -3,7 +3,6 @@
 {% block body_class %}{% endblock %}
 {% block content %}
     <main class="contenido-principal container">
-        
         <header class="cabecera-pagina">
             <div>
                 <h2>Panel de Configuración</h2>
@@ -12,34 +11,36 @@
             <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
         </header>
 
-        <div class="tarjeta-form" style="margin-bottom: 16px;">
-            <p style="margin: 0; color: #64748b; font-size: 14px;"><strong>Regla vigente:</strong> el personal de oficina solo puede retirar y devolver llaves de su oficina asignada. La maestranza tiene acceso transversal y puede manejar llaves de cualquier oficina.</p>
-        </div>
-
         <div class="stack-configuracion">
+            
             <section class="contenedor-tabla seccion-configuracion">
                 <div class="cabecera-tabla-acciones">
                     <div>
-                        <h3>Edificios, puestos y oficinas</h3>
-                        <p class="subtitulo-seccion">Las oficinas pueden representar direcciones, subdirecciones, unidades o departamentos dentro del edificio.</p>
+                        <h3>Edificios y Puestos</h3>
                     </div>
                     <div class="acciones-card">
-                        <button class="btn-primario" onclick="abrirModal('modal-oficina')">+ Oficina</button>
                         <button class="btn-primario" onclick="abrirModal('modal-edificio')">+ Edificio</button>
-                        <button class="btn-secundario" onclick="abrirModal('modal-puesto')">+ Puesto</button>
                     </div>
                 </div>
                 <div class="cuerpo-edificios">
                     {% for edificio in edificios %}
                     <section class="bloque-edificio">
-                        <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)">
-                            <span class="toggle-icon">▾</span>
-                            <div>
-                                <h4>{{ edificio.nombre }}</h4>
-                                <p>{{ edificio.puestoseguridad_set.count }} puesto{{ edificio.puestoseguridad_set.count|pluralize }} · {{ edificio.oficina_set.count }} oficina{{ edificio.oficina_set.count|pluralize }}</p>
+                        <div style="display: flex; align-items: center; background: linear-gradient(90deg, #f8fafc 0%, #f1f5f9 100%);">
+                            <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)" style="background: none; flex: 1;">
+                                <span class="toggle-icon">▾</span>
+                                <div>
+                                    <h4>{{ edificio.nombre }}</h4>
+                                    <p style="margin: 0;">{{ edificio.puestoseguridad_set.count }} puestos · {{ edificio.oficina_set.count }} oficinas</p>
+                                </div>
+                            </button>
+                            <div style="padding-right: 16px; display: flex; align-items: center; gap: 12px;">
+                                <button class="btn-primario btn-pequeno" onclick="abrirModalOficina('{{ edificio.id }}', '{{ edificio.nombre|escapejs }}')">+ Oficina</button>
+                                <button class="btn-secundario btn-pequeno" onclick="abrirModalPuesto('{{ edificio.id }}', '{{ edificio.nombre|escapejs }}')">+ Puesto</button>
+                                <a href="{% url 'editar_edificio' edificio.id %}" class="link-accion" style="margin: 0;">Editar</a>
                             </div>
-                        </button>
+                        </div>
                         <div class="contenido-edificio">
+                            
                             <div class="subseccion-edificio">
                                 <h5>Puestos</h5>
                                 {% if edificio.puestoseguridad_set.all %}
@@ -48,35 +49,35 @@
                                             <span class="chip-puesto">
                                                 <span>{{ puesto.nombre }}</span>
                                                 <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
+                                                <a href="{% url 'eliminar_puesto' puesto.id %}" class="link-peligro chip-link" style="margin-left:4px;" onclick="return confirm('¿Eliminar Puesto?');">Eliminar</a>
                                             </span>
                                         {% endfor %}
                                     </div>
-                                {% else %}
-                                    <p class="mensaje-vacio">Sin puestos registrados.</p>
-                                {% endif %}
+                                {% else %}<p class="mensaje-vacio">Sin puestos registrados.</p>{% endif %}
                             </div>
+
                             <div class="subseccion-edificio">
                                 <h5>Oficinas</h5>
                                 {% if edificio.oficina_set.all %}
                                     {% for oficina in edificio.oficina_set.all %}
-                                    <article class="card-oficina">
+                                    <article class="card-oficina is-collapsed">
                                         <div class="card-oficina-header">
-                                            <button class="btn-toggle-oficina" type="button" aria-expanded="true" onclick="toggleOficina(this)">
+                                            <button class="btn-toggle-oficina" type="button" aria-expanded="false" onclick="toggleOficina(this)">
                                                 <span class="toggle-icon">▾</span>
                                                 <div>
                                                     <h4>{{ oficina.nombre }}</h4>
-                                                    <p>{{ oficina.edificio.nombre }}</p>
                                                 </div>
                                             </button>
                                             <div class="acciones-card">
                                                 <a href="{% url 'editar_oficina' oficina.id %}" class="btn-secundario btn-pequeno">Editar</a>
-                                                <button class="btn-secundario btn-pequeno" onclick="abrirModal('modal-autorizado')">+ Personal</button>
-                                                <button class="btn-secundario btn-pequeno" onclick="abrirModal('modal-llave')">+ Llave</button>
+                                                <button class="btn-secundario btn-pequeno" onclick="abrirModalPersonal('{{ oficina.id }}', '{{ oficina.nombre|escapejs }}')">+ Personal</button>
+                                                <button class="btn-secundario btn-pequeno" onclick="abrirModalLlave('{{ oficina.id }}', '{{ oficina.nombre|escapejs }}')">+ Llave</button>
                                             </div>
                                         </div>
                                         <div class="card-oficina-body">
+                                            
                                             <div class="bloque-card">
-                                                <h5>Personal autorizado</h5>
+                                                <h5>Personal asignado</h5>
                                                 {% with personas=oficina.autorizados.all %}
                                                     {% if personas %}
                                                         <ul>
@@ -86,17 +87,19 @@
                                                                     <strong>{{ persona.nombre_completo }}</strong>
                                                                     <span>{{ persona.get_tipo_display }}</span>
                                                                 </div>
-                                                                <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                                                <div style="display: flex; gap: 8px;">
+                                                                    <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                                                    <a href="{% url 'eliminar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Eliminar autorizado?');">X</a>
+                                                                </div>
                                                             </li>
                                                             {% endfor %}
                                                         </ul>
-                                                    {% else %}
-                                                        <p class="mensaje-vacio">Sin personal registrado.</p>
-                                                    {% endif %}
+                                                    {% else %}<p class="mensaje-vacio">Sin personal registrado.</p>{% endif %}
                                                 {% endwith %}
                                             </div>
+
                                             <div class="bloque-card">
-                                                <h5>Llaves asignadas</h5>
+                                                <h5>Llaves</h5>
                                                 {% with llaves_oficina=oficina.llave_set.all %}
                                                     {% if llaves_oficina %}
                                                         <ul>
@@ -106,51 +109,238 @@
                                                                     <strong>{{ llave.codigo_nfc }}</strong>
                                                                     <span>{% if llave.estado == 'Disponible' %}Disponible{% else %}En Uso{% endif %}</span>
                                                                 </div>
-                                                                <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
+                                                                <div style="display: flex; gap: 8px;">
+                                                                    <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
+                                                                    <a href="{% url 'eliminar_llave' llave.id %}" class="link-peligro" onclick="return confirm('¿Eliminar Llave?');">X</a>
+                                                                </div>
                                                             </li>
                                                             {% endfor %}
                                                         </ul>
-                                                    {% else %}
-                                                        <p class="mensaje-vacio">Sin llaves asignadas.</p>
-                                                    {% endif %}
+                                                    {% else %}<p class="mensaje-vacio">Sin llaves asignadas.</p>{% endif %}
                                                 {% endwith %}
                                             </div>
+
                                         </div>
                                     </article>
                                     {% endfor %}
-                                {% else %}
-                                    <p class="mensaje-vacio">Sin oficinas registradas.</p>
-                                {% endif %}
+                                {% else %}<p class="mensaje-vacio">Sin oficinas registradas.</p>{% endif %}
                             </div>
                         </div>
                     </section>
-                    {% empty %}
-                    <p class="mensaje-vacio" style="padding: 20px 0;">No hay edificios creados.</p>
-                    {% endfor %}
+                    {% empty %}<p class="mensaje-vacio" style="padding: 20px 0;">No hay edificios creados.</p>{% endfor %}
                 </div>
             </section>
+
+            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
+                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+                    <span class="toggle-icon">▾</span>
+                    <div>
+                        <h4 style="color: #475569;">Personal de Maestranza Transversal</h4>
+                        <p style="margin: 0;">{{ maestranzas|length }} personas registradas con acceso global</p>
+                    </div>
+                </button>
+                <div class="contenido-edificio">
+                    <div class="subseccion-edificio" style="padding-top: 16px;">
+                        <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+                            <button class="btn-primario btn-pequeno" onclick="abrirModalMaestranza()">+ Nueva Maestranza</button>
+                        </div>
+                        <div class="bloque-card" style="background: white;">
+                            {% if maestranzas %}
+                                <ul>
+                                    {% for persona in maestranzas %}
+                                    <li style="padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
+                                        <div>
+                                            <strong>{{ persona.nombre_completo }}</strong> <span style="margin-left: 10px;">Legajo: {{ persona.legajo }}</span>
+                                        </div>
+                                        <div style="display: flex; gap: 12px;">
+                                            <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                            <a href="{% url 'eliminar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Eliminar a este usuario definitivamente?');">Eliminar</a>
+                                        </div>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <p class="mensaje-vacio">Sin personal de maestranza registrado.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
         </div>
     </main>
 
-    <div id="modal-autorizado" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Registrar Personal</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-autorizado')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_autorizado %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_autorizado" class="btn-primario" style="width: 100%;">Guardar Registro</button></form></div></div></div>
+    <div id="modal-autorizado" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3 id="titulo-modal-autorizado">Registrar</h3>
+                <button class="btn-cerrar-modal" onclick="cerrarModal('modal-autorizado')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <p id="oficina-display-auth" style="font-weight: bold; color: var(--color-sidebar); margin-bottom: 12px;"></p>
+                <form method="POST">
+                    {% csrf_token %} 
+                    {% for field in form_autorizado %}
+                        <div class="campo-form" id="campo-auth-{{ field.name }}">
+                            {{ field.label_tag }} {{ field }} {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                    <button type="submit" name="crear_autorizado" class="btn-primario" style="width: 100%;">Guardar Registro</button>
+                </form>
+            </div>
+        </div>
+    </div>
     
-    <div id="modal-llave" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Asignar Llave NFC</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-llave')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_llave %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_llave" class="btn-primario" style="width: 100%;">Registrar Llave</button></form></div></div></div>
-    
-    <div id="modal-oficina" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Oficina</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-oficina')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_oficina %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %}<button type="submit" name="crear_oficina" class="btn-primario" style="width: 100%;">Guardar Oficina</button></form></div></div></div>
-    
-    <div id="modal-edificio" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Edificio</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-edificio')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_edificio %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %} <button type="submit" name="crear_edificio" class="btn-primario" style="width: 100%;">Guardar Edificio</button></form></div></div></div>
-    
-    <div id="modal-puesto" class="modal-overlay oculto"><div class="modal-contenido"><div class="modal-cabecera"><h3>Crear Puesto</h3><button class="btn-cerrar-modal" onclick="cerrarModal('modal-puesto')">&times;</button></div><div class="modal-cuerpo"><form method="POST">{% csrf_token %} {% for field in form_puesto %}<div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>{% endfor %} <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button></form></div></div></div>
+    <div id="modal-llave" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3>Asignar Llave NFC</h3>
+                <button class="btn-cerrar-modal" onclick="cerrarModal('modal-llave')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <p id="oficina-display-llave" style="font-weight: bold; color: var(--color-sidebar); margin-bottom: 12px;"></p>
+                <form method="POST">
+                    {% csrf_token %} 
+                    {% for field in form_llave %}
+                        <div class="campo-form" id="campo-llave-{{ field.name }}">
+                            {{ field.label_tag }} {{ field }} {{ field.errors }}
+                        </div>
+                    {% endfor %}
+                    <button type="submit" name="crear_llave" class="btn-primario" style="width: 100%;">Registrar Llave</button>
+                </form>
+            </div>
+        </div>
+    </div>
 
-    {% if form_autorizado.errors %}
-        <div id="open-modal-marker" data-open-modal="modal-autorizado" data-tab="tab-personal"></div>
-    {% elif form_llave.errors %}
-        <div id="open-modal-marker" data-open-modal="modal-llave" data-tab="tab-llaves"></div>
-    {% elif form_oficina.errors %}
-        <div id="open-modal-marker" data-open-modal="modal-oficina" data-tab="tab-oficinas"></div>
-    {% elif form_edificio.errors %}
-        <div id="open-modal-marker" data-open-modal="modal-edificio" data-tab="tab-infraestructura"></div>
-    {% elif form_puesto.errors %}
-        <div id="open-modal-marker" data-open-modal="modal-puesto" data-tab="tab-infraestructura"></div>
-    {% endif %}
+    <div id="modal-oficina" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3>Crear Oficina</h3>
+                <button class="btn-cerrar-modal" onclick="cerrarModal('modal-oficina')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <form method="POST">
+                    {% csrf_token %} 
+                    {% for field in form_oficina %}
+                        <div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
+                    {% endfor %}
+                    <button type="submit" name="crear_oficina" class="btn-primario" style="width: 100%;">Guardar Oficina</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div id="modal-edificio" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3>Crear Edificio</h3>
+                <button class="btn-cerrar-modal" onclick="cerrarModal('modal-edificio')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <form method="POST">
+                    {% csrf_token %} 
+                    {% for field in form_edificio %}
+                        <div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
+                    {% endfor %} 
+                    <button type="submit" name="crear_edificio" class="btn-primario" style="width: 100%;">Guardar Edificio</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div id="modal-puesto" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3>Crear Puesto</h3>
+                <button class="btn-cerrar-modal" onclick="cerrarModal('modal-puesto')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <form method="POST">
+                    {% csrf_token %} 
+                    {% for field in form_puesto %}
+                        <div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
+                    {% endfor %} 
+                    <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function abrirModalOficina(edificioId, edificioNombre) {
+            const selectEdificio = document.querySelector('#modal-oficina #id_edificio');
+            if (selectEdificio) {
+                selectEdificio.value = edificioId;
+                selectEdificio.closest('.campo-form').style.display = 'none'; 
+            }
+            document.querySelector('#modal-oficina .modal-cabecera h3').textContent = 'Crear Oficina en ' + edificioNombre;
+            abrirModal('modal-oficina');
+        }
+
+        function abrirModalPuesto(edificioId, edificioNombre) {
+            const selectEdificio = document.querySelector('#modal-puesto #id_edificio');
+            if (selectEdificio) {
+                selectEdificio.value = edificioId;
+                selectEdificio.closest('.campo-form').style.display = 'none'; 
+            }
+            document.querySelector('#modal-puesto .modal-cabecera h3').textContent = 'Crear Puesto en ' + edificioNombre;
+            abrirModal('modal-puesto');
+        }
+
+        function abrirModalPersonal(oficinaId, oficinaNombre) {
+            document.querySelector('#modal-autorizado #id_oficina').value = oficinaId;
+            document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
+            document.getElementById('oficina-display-auth').textContent = 'Agregando a Oficina: ' + oficinaNombre;
+            document.getElementById('titulo-modal-autorizado').textContent = 'Nuevo Personal / Contratado';
+            
+            const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            Array.from(selectTipo.options).forEach(opt => {
+                opt.style.display = (opt.value === 'MAESTRANZA') ? 'none' : 'block';
+            });
+            selectTipo.value = 'PERSONAL';
+            ajustarCamposAutorizado();
+            abrirModal('modal-autorizado');
+        }
+
+        function abrirModalMaestranza() {
+            document.querySelector('#modal-autorizado #id_oficina').value = '';
+            document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
+            document.getElementById('oficina-display-auth').textContent = 'Se le permitirá acceso transversal a las llaves';
+            document.getElementById('titulo-modal-autorizado').textContent = 'Nueva Maestranza';
+            
+            const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            Array.from(selectTipo.options).forEach(opt => {
+                opt.style.display = (opt.value !== 'MAESTRANZA') ? 'none' : 'block';
+            });
+            selectTipo.value = 'MAESTRANZA';
+            ajustarCamposAutorizado();
+            abrirModal('modal-autorizado');
+        }
+
+        function abrirModalLlave(oficinaId, oficinaNombre) {
+            document.querySelector('#modal-llave #id_oficina').value = oficinaId;
+            document.querySelector('#modal-llave #campo-llave-oficina').style.display = 'none';
+            document.getElementById('oficina-display-llave').textContent = 'Asignando llave a: ' + oficinaNombre;
+            abrirModal('modal-llave');
+        }
+
+        function ajustarCamposAutorizado() {
+            const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            const campoLegajo = document.querySelector('#modal-autorizado #campo-auth-legajo');
+            const campoDni = document.querySelector('#modal-autorizado #campo-auth-dni');
+            
+            if(selectTipo.value === 'PERSONAL' || selectTipo.value === 'MAESTRANZA') {
+                campoLegajo.style.display = 'block';
+                campoDni.style.display = 'none';
+            } else if (selectTipo.value === 'EXTERNO') {
+                campoLegajo.style.display = 'none';
+                campoDni.style.display = 'block';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            if(selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
+        });
+    </script>
 {% endblock %}

@@ -42,36 +42,58 @@
         </div>
 
         <div class="tablero-grid">
+            
             <section class="seccion-llaves">
                 <h3>Disponibles ({{ disponibles|length }})</h3>
                 <div class="grilla-tarjetas">
-                    {% for llave in disponibles %}
+                    
+                    {% regroup disponibles by oficina as disponibles_por_oficina %}
+                    
+                    {% for grupo in disponibles_por_oficina %}
                     <div class="tarjeta-llave disponible">
-                        <h4>{{ llave.oficina.nombre }}</h4>
-                        <span class="badge badge-verde">Disponible</span>
+                        <h4>{{ grupo.grouper.nombre }}</h4>
+                        
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
+                            {% for llave in grupo.list %}
+                                <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                            {% endfor %}
+                        </div>
+                        
+                        <span class="badge badge-verde">{{ grupo.list|length }} Disponible{{ grupo.list|length|pluralize }}</span>
                     </div>
                     {% empty %}
                     <p class="mensaje-vacio">No hay llaves disponibles.</p>
                     {% endfor %}
+                    
                 </div>
             </section>
 
             <section class="seccion-llaves">
                 <h3>En Uso ({{ en_uso|length }})</h3>
                 <div class="grilla-tarjetas">
-                    {% for llave in en_uso %}
+                    
+                    {% regroup en_uso by oficina as en_uso_por_oficina %}
+                    
+                    {% for grupo in en_uso_por_oficina %}
                     <div class="tarjeta-llave en-uso">
-                        <h4>{{ llave.oficina.nombre }}</h4>
-                        <span class="badge badge-naranja">En Uso</span>
+                        <h4>{{ grupo.grouper.nombre }}</h4>
+                        
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
+                            {% for llave in grupo.list %}
+                                <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                            {% endfor %}
+                        </div>
+                        
+                        <span class="badge badge-naranja">{{ grupo.list|length }} En Uso</span>
                     </div>
                     {% empty %}
                     <p class="mensaje-vacio">No hay llaves entregadas.</p>
                     {% endfor %}
+                    
                 </div>
             </section>
+            
         </div>
-    </main>
-
     <div id="modal-nfc" class="modal-overlay oculto">
         <div class="modal-contenido">
             <div class="modal-cabecera">
@@ -100,5 +122,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'puesto/js/escaner.js' %}"></script>
+<script src="{% static 'puesto/js/escaner.js' %}?v=3"></script>
 {% endblock %}

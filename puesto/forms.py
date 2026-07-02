@@ -3,15 +3,15 @@ from .models import Edificio, Oficina, PuestoSeguridad, Llave, Usuario, Autoriza
 
 class RegistroUsuarioForm(forms.ModelForm):
     ROL_CHOICES = [
-        ('AGENTE', 'Agente de Seguridad'),
-        ('ADMIN', 'Administrativo'),
+        ('AGENTE', 'Agente de Seguridad '),
+        ('AGENTE_CONTRATADO', 'Agente de Seguridad (Contratado)'),
+        ('ADMIN', 'División Administrativa'),
     ]
     rol = forms.ChoiceField(choices=ROL_CHOICES, label='Rol del Usuario', initial='AGENTE')
 
     class Meta:
         model = Usuario
         fields = ['rol', 'dni', 'first_name', 'last_name', 'legajo', 'turno']
-        # Traducimos los campos nativos de Django
         labels = {
             'dni': 'Número de DNI',
             'first_name': 'Nombre',
@@ -24,7 +24,10 @@ class RegistroUsuarioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
-        # Los hacemos no requeridos en el HTML para poder ocultarlos con JS
+            
+        self.fields['dni'].widget.attrs.update({'maxlength': '8'})
+        self.fields['legajo'].widget.attrs.update({'maxlength': '6'})
+        
         self.fields['turno'].required = False
         self.fields['legajo'].required = False
 
@@ -34,11 +37,17 @@ class RegistroUsuarioForm(forms.ModelForm):
         legajo = cleaned_data.get('legajo')
         turno = cleaned_data.get('turno')
         
-        if rol == 'AGENTE':
+        if rol in ['AGENTE', 'AGENTE_CONTRATADO']:
             if not turno:
                 self.add_error('turno', 'El turno es obligatorio para Agentes de Seguridad.')
-            if not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para Agentes de Seguridad.')
+            
+            # Si es de planta, exigimos el legajo
+            if rol == 'AGENTE' and not legajo:
+                self.add_error('legajo', 'El legajo es obligatorio para agentes de planta.')
+            
+            # Si es contratado, blanqueamos el legajo para que no se guarde basura
+            if rol == 'AGENTE_CONTRATADO':
+                cleaned_data['legajo'] = None
         else:
             cleaned_data['legajo'] = None
             cleaned_data['turno'] = None
@@ -47,34 +56,32 @@ class RegistroUsuarioForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        
-        # Solo seteamos la contraseña si es un usuario NUEVO (no tiene ID todavía)
         if not user.pk:
             user.set_password(user.dni)
-            
         user.es_admin = (self.cleaned_data.get('rol') == 'ADMIN')
         user.is_staff = user.es_admin
         if commit:
             user.save()
         return user
 
-
 class AutorizadoForm(forms.ModelForm):
     class Meta:
         model = Autorizado
         fields = ['nombre_completo', 'tipo', 'oficina', 'legajo', 'dni']
         labels = {
-            'nombre_completo': 'Nombre y Apellido',
-            'tipo': 'Tipo de Vínculo',
-            'oficina': 'Oficina (Solo para Personal)',
-            'legajo': 'Número de Legajo',
-            'dni': 'Número de DNI',
+            'nombre_completo': 'Nombre y Apellido', 'tipo': 'Tipo de Vínculo',
+            'oficina': 'Oficina', 'legajo': 'Número de Legajo', 'dni': 'Número de DNI',
         }
         
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
+            
+        # Limitamos los caracteres
+        self.fields['dni'].widget.attrs.update({'maxlength': '8'})
+        self.fields['legajo'].widget.attrs.update({'maxlength': '6'})
+        
         self.fields['oficina'].required = False
         self.fields['legajo'].required = False
         self.fields['dni'].required = False
@@ -87,23 +94,17 @@ class AutorizadoForm(forms.ModelForm):
         dni = cleaned_data.get('dni')
 
         if tipo == 'PERSONAL':
-            if not oficina:
-                self.add_error('oficina', 'Seleccione la oficina a la que pertenece el personal de oficina.')
-            if not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para personal de oficina.')
-        elif tipo == 'MAESTRANZA':
-            if not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para maestranza.')
-            cleaned_data['oficina'] = None
-        elif tipo == 'EXTERNO':
-            if not dni:
-                self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
-            cleaned_data['legajo'] = None
-            cleaned_data['oficina'] = None
-            cleaned_data['dni'] = dni
-
-        if tipo != 'EXTERNO':
+            if not oficina: self.add_error('oficina', 'Seleccione la oficina a la que pertenece.')
+            if not legajo: self.add_error('legajo', 'El legajo es obligatorio para el personal.')
             cleaned_data['dni'] = None
+        elif tipo == 'MAESTRANZA':
+            if not legajo: self.add_error('legajo', 'El legajo es obligatorio para maestranza.')
+            cleaned_data['oficina'] = None
+            cleaned_data['dni'] = None
+        elif tipo == 'EXTERNO':
+            if not oficina: self.add_error('oficina', 'Seleccione la oficina para el contratado.')
+            if not dni: self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
+            cleaned_data['legajo'] = None
 
         return cleaned_data
     

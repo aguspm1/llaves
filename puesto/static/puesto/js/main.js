@@ -63,20 +63,30 @@
     }
 
     // Role-dependent fields (forms)
+// Role-dependent fields (forms)
     function setupRoleLogic() {
         const rolSelect = document.getElementById('id_rol');
-        const cajaLegajo = document.getElementById('caja-legajo');
-        const cajaTurno = document.getElementById('caja-turno');
+        // Buscamos los inputs directamente
+        const inputLegajo = document.getElementById('id_legajo');
+        const inputTurno = document.getElementById('id_turno');
+        
         if (!rolSelect) return;
+        
         function ajustarCampos() {
-            if (rolSelect && cajaLegajo && cajaTurno) {
-                if (rolSelect.value === 'ADMIN') {
-                    cajaLegajo.style.display = 'none';
-                    cajaTurno.style.display = 'none';
-                } else {
-                    cajaLegajo.style.display = 'block';
-                    cajaTurno.style.display = 'block';
-                }
+            // Buscamos el div "padre" que envuelve al input y su etiqueta
+            const cajaLegajo = inputLegajo ? inputLegajo.closest('.campo-form') : null;
+            const cajaTurno = inputTurno ? inputTurno.closest('.campo-form') : null;
+
+            if (rolSelect.value === 'ADMIN') {
+                if (cajaLegajo) cajaLegajo.style.display = 'none';
+                if (cajaTurno) cajaTurno.style.display = 'none';
+            } else if (rolSelect.value === 'AGENTE_CONTRATADO') {
+                if (cajaLegajo) cajaLegajo.style.display = 'none';
+                if (cajaTurno) cajaTurno.style.display = 'block';
+            } else {
+                // AGENTE de Planta
+                if (cajaLegajo) cajaLegajo.style.display = 'block';
+                if (cajaTurno) cajaTurno.style.display = 'block';
             }
         }
         rolSelect.addEventListener('change', ajustarCampos);

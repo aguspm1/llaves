@@ -33,6 +33,9 @@ urlpatterns = [
     path('configuracion/llave/editar/<int:id>/', views.editar_llave, name='editar_llave'),
     path('usuarios/editar/<int:id>/', views.editar_usuario, name='editar_usuario'),
     path('usuarios/archivar/<int:user_id>/', views.archivar_usuario, name='archivar_usuario'),
+    path('configuracion/autorizado/eliminar/<int:id>/', views.eliminar_autorizado, name='eliminar_autorizado'),
+    path('configuracion/puesto/eliminar/<int:id>/', views.eliminar_puesto, name='eliminar_puesto'),
+    path('configuracion/llave/eliminar/<int:id>/', views.eliminar_llave, name='eliminar_llave'),
 ]
 
     
