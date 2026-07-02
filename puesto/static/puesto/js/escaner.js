@@ -14,10 +14,13 @@
     const btnCancelar = document.getElementById('btn-cancelar');
     const btnConfirmar = document.getElementById('btn-confirmar');
     const modalMensaje = document.getElementById('modal-mensaje');
+    const switchMultiples = document.getElementById('modo-multiples');
 
     let llaveActiva = "";
     let autorizadoValidado = null;
     let maestranzaActiva = null;
+    let modoMaestranza = false;
+    let modoMultiples = false;
 
     // Helper to get CSRF token (uses main.js getCookie if available)
     function getCsrf() {
@@ -25,6 +28,17 @@
         // fallback
         const m = document.cookie.match(/(^|; )csrftoken=([^;]+)/);
         return m ? decodeURIComponent(m[2]) : null;
+    }
+
+    if (switchMultiples) {
+        switchMultiples.addEventListener('change', function() {
+            modoMultiples = this.checked;
+            if (modoMultiples && modal && !modal.classList.contains('oculto')) {
+                if (modalMensaje) {
+                    modalMensaje.textContent = 'Modo múltiples llaves activado. Escanee las llaves que necesite.';
+                }
+            }
+        });
     }
 
     // Focus inputNfc when clicking outside modal
@@ -82,10 +96,11 @@ function procesarEscaneoNFC(codigo) {
                 inputAutorizado.placeholder = "Ingrese Legajo o DNI y presione Enter...";
             }
 
-            // Si es maestranza y ya sabemos quién es, autocompletamos
+            // Si ya está activa la sesión de maestranza, se reutiliza el autorizado
             if (maestranzaActiva && inputAutorizado) {
                 inputAutorizado.value = maestranzaActiva.identificador;
                 mostrarAutorizadoValidado(maestranzaActiva, maestranzaActiva.identificador);
+                modoMaestranza = true;
             }
 
             if (modal) modal.classList.remove('oculto');
@@ -179,6 +194,9 @@ function ocultarError() {
             if (inputAutorizado) inputAutorizado.value = "";
             limpiarValidacion();
             maestranzaActiva = null;
+            modoMaestranza = false;
+            if (switchMultiples) switchMultiples.checked = false;
+            modoMultiples = false;
             if (inputNfc) inputNfc.focus();
         });
     }
@@ -203,8 +221,7 @@ function ocultarError() {
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    if (data.es_maestranza) {
-                        // Mantenemos la cadena activa para maestranza
+                    if (data.es_maestranza || modoMaestranza) {
                         maestranzaActiva = {
                             id: autorizadoValidado.id,
                             nombre_completo: autorizadoValidado.nombre_completo,
@@ -212,8 +229,12 @@ function ocultarError() {
                             tipo_codigo: autorizadoValidado.tipo_codigo,
                             identificador: autorizadoValidado.identificador,
                         };
+                        modoMaestranza = true;
                         limpiarValidacion();
                         if (inputAutorizado) inputAutorizado.value = "";
+                        if (modoMultiples && modalMensaje) {
+                            modalMensaje.textContent = 'Modo múltiples llaves activado. Escanee la siguiente llave.';
+                        }
                         alert((data.mensaje || 'OK') + ". Puede escanear la siguiente llave...");
                         if (inputNfc) inputNfc.focus();
                     } else {

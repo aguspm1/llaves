@@ -35,12 +35,11 @@ class RegistroUsuarioForm(forms.ModelForm):
         turno = cleaned_data.get('turno')
         
         if rol == 'AGENTE':
-            if not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para Agentes de Seguridad.')
             if not turno:
                 self.add_error('turno', 'El turno es obligatorio para Agentes de Seguridad.')
+            if not legajo:
+                self.add_error('legajo', 'El legajo es obligatorio para Agentes de Seguridad.')
         else:
-            # Si es admin, limpiamos estos datos por las dudas
             cleaned_data['legajo'] = None
             cleaned_data['turno'] = None
             
@@ -87,16 +86,23 @@ class AutorizadoForm(forms.ModelForm):
         legajo = cleaned_data.get('legajo')
         dni = cleaned_data.get('dni')
 
-        if tipo == 'PERSONAL' and not oficina:
-            self.add_error('oficina', 'Seleccione la oficina a la que pertenece.')
-        
-        if tipo == 'EXTERNO':
+        if tipo == 'PERSONAL':
+            if not oficina:
+                self.add_error('oficina', 'Seleccione la oficina a la que pertenece el personal de oficina.')
+            if not legajo:
+                self.add_error('legajo', 'El legajo es obligatorio para personal de oficina.')
+        elif tipo == 'MAESTRANZA':
+            if not legajo:
+                self.add_error('legajo', 'El legajo es obligatorio para maestranza.')
+            cleaned_data['oficina'] = None
+        elif tipo == 'EXTERNO':
             if not dni:
                 self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
-            cleaned_data['legajo'] = None 
-        else:
-            if not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para Personal y Maestranza.')
+            cleaned_data['legajo'] = None
+            cleaned_data['oficina'] = None
+            cleaned_data['dni'] = dni
+
+        if tipo != 'EXTERNO':
             cleaned_data['dni'] = None
 
         return cleaned_data

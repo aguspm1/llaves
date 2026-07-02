@@ -12,112 +12,123 @@
             <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
         </header>
 
-        <nav class="tabs-nav">
-            <button class="tab-btn activo" data-tab="tab-personal">Personal Autorizado</button>
-            <button class="tab-btn" data-tab="tab-llaves">Llaves NFC</button>
-            <button class="tab-btn" data-tab="tab-oficinas">Oficinas y Sectores</button>
-            <button class="tab-btn" data-tab="tab-infraestructura">Edificios y Puestos</button>
-        </nav>
-
-        <div id="tab-personal" class="tab-panel activo">
-            <div class="contenedor-tabla">
-                <div class="cabecera-tabla-acciones">
-                    <h3>Directorio de Personal</h3>
-                    <button class="btn-primario" onclick="abrirModal('modal-autorizado')">+ Nuevo Autorizado</button>
-                </div>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Nombre Completo</th>
-                            <th>Identificación</th>
-                            <th>Rol / Sector</th>
-                            <th style="text-align: right;">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for persona in autorizados %}
-                        <tr>
-                            <td><strong>{{ persona.nombre_completo }}</strong></td>
-                            <td>DNI: {{ persona.dni }} <br> Leg: {{ persona.legajo|default:"-" }}</td>
-                            <td>
-                                <span class="badge badge-gris">{{ persona.get_tipo_display }}</span><br>
-                                <small>{{ persona.oficina.nombre|default:"Acceso General" }}</small>
-                            </td>
-                            <td style="text-align: right;">
-                                <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
-                                <a href="{% url 'archivar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Archivar a este usuario?');">Archivar</a>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="4" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay personal registrado.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+        <div class="tarjeta-form" style="margin-bottom: 16px;">
+            <p style="margin: 0; color: #64748b; font-size: 14px;"><strong>Regla vigente:</strong> el personal de oficina solo puede retirar y devolver llaves de su oficina asignada. La maestranza tiene acceso transversal y puede manejar llaves de cualquier oficina.</p>
         </div>
 
-        <div id="tab-llaves" class="tab-panel">
-            <div class="contenedor-tabla">
+        <div class="stack-configuracion">
+            <section class="contenedor-tabla seccion-configuracion">
                 <div class="cabecera-tabla-acciones">
-                    <h3>Registro de Llaves</h3>
-                    <button class="btn-primario" onclick="abrirModal('modal-llave')">+ Asignar Llave</button>
+                    <div>
+                        <h3>Edificios, puestos y oficinas</h3>
+                        <p class="subtitulo-seccion">Las oficinas pueden representar direcciones, subdirecciones, unidades o departamentos dentro del edificio.</p>
+                    </div>
+                    <div class="acciones-card">
+                        <button class="btn-primario" onclick="abrirModal('modal-oficina')">+ Oficina</button>
+                        <button class="btn-primario" onclick="abrirModal('modal-edificio')">+ Edificio</button>
+                        <button class="btn-secundario" onclick="abrirModal('modal-puesto')">+ Puesto</button>
+                    </div>
                 </div>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Código NFC</th>
-                            <th>Oficina Asignada</th>
-                            <th>Estado Actual</th>
-                            <th style="text-align: right;">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for llave in llaves %}
-                        <tr>
-                            <td style="font-family: monospace;">{{ llave.codigo_nfc }}</td>
-                            <td><strong>{{ llave.oficina.nombre }}</strong></td>
-                            <td>
-                                {% if llave.estado == 'Disponible' %}<span class="badge badge-verde">Disponible</span>
-                                {% else %}<span class="badge badge-naranja">En Uso</span>{% endif %}
-                            </td>
-                            <td style="text-align: right;">
-                                <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="4" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay llaves registradas.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="tab-oficinas" class="tab-panel">
-            <div class="contenedor-tabla">
-                <div class="cabecera-tabla-acciones">
-                    <h3>Oficinas</h3>
-                    <button class="btn-primario" onclick="abrirModal('modal-oficina')">+ Nueva Oficina</button>
+                <div class="cuerpo-edificios">
+                    {% for edificio in edificios %}
+                    <section class="bloque-edificio">
+                        <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)">
+                            <span class="toggle-icon">▾</span>
+                            <div>
+                                <h4>{{ edificio.nombre }}</h4>
+                                <p>{{ edificio.puestoseguridad_set.count }} puesto{{ edificio.puestoseguridad_set.count|pluralize }} · {{ edificio.oficina_set.count }} oficina{{ edificio.oficina_set.count|pluralize }}</p>
+                            </div>
+                        </button>
+                        <div class="contenido-edificio">
+                            <div class="subseccion-edificio">
+                                <h5>Puestos</h5>
+                                {% if edificio.puestoseguridad_set.all %}
+                                    <div class="lista-puestos">
+                                        {% for puesto in edificio.puestoseguridad_set.all %}
+                                            <span class="chip-puesto">
+                                                <span>{{ puesto.nombre }}</span>
+                                                <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
+                                            </span>
+                                        {% endfor %}
+                                    </div>
+                                {% else %}
+                                    <p class="mensaje-vacio">Sin puestos registrados.</p>
+                                {% endif %}
+                            </div>
+                            <div class="subseccion-edificio">
+                                <h5>Oficinas</h5>
+                                {% if edificio.oficina_set.all %}
+                                    {% for oficina in edificio.oficina_set.all %}
+                                    <article class="card-oficina">
+                                        <div class="card-oficina-header">
+                                            <button class="btn-toggle-oficina" type="button" aria-expanded="true" onclick="toggleOficina(this)">
+                                                <span class="toggle-icon">▾</span>
+                                                <div>
+                                                    <h4>{{ oficina.nombre }}</h4>
+                                                    <p>{{ oficina.edificio.nombre }}</p>
+                                                </div>
+                                            </button>
+                                            <div class="acciones-card">
+                                                <a href="{% url 'editar_oficina' oficina.id %}" class="btn-secundario btn-pequeno">Editar</a>
+                                                <button class="btn-secundario btn-pequeno" onclick="abrirModal('modal-autorizado')">+ Personal</button>
+                                                <button class="btn-secundario btn-pequeno" onclick="abrirModal('modal-llave')">+ Llave</button>
+                                            </div>
+                                        </div>
+                                        <div class="card-oficina-body">
+                                            <div class="bloque-card">
+                                                <h5>Personal autorizado</h5>
+                                                {% with personas=oficina.autorizados.all %}
+                                                    {% if personas %}
+                                                        <ul>
+                                                            {% for persona in personas %}
+                                                            <li>
+                                                                <div>
+                                                                    <strong>{{ persona.nombre_completo }}</strong>
+                                                                    <span>{{ persona.get_tipo_display }}</span>
+                                                                </div>
+                                                                <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                                            </li>
+                                                            {% endfor %}
+                                                        </ul>
+                                                    {% else %}
+                                                        <p class="mensaje-vacio">Sin personal registrado.</p>
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </div>
+                                            <div class="bloque-card">
+                                                <h5>Llaves asignadas</h5>
+                                                {% with llaves_oficina=oficina.llave_set.all %}
+                                                    {% if llaves_oficina %}
+                                                        <ul>
+                                                            {% for llave in llaves_oficina %}
+                                                            <li>
+                                                                <div>
+                                                                    <strong>{{ llave.codigo_nfc }}</strong>
+                                                                    <span>{% if llave.estado == 'Disponible' %}Disponible{% else %}En Uso{% endif %}</span>
+                                                                </div>
+                                                                <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
+                                                            </li>
+                                                            {% endfor %}
+                                                        </ul>
+                                                    {% else %}
+                                                        <p class="mensaje-vacio">Sin llaves asignadas.</p>
+                                                    {% endif %}
+                                                {% endwith %}
+                                            </div>
+                                        </div>
+                                    </article>
+                                    {% endfor %}
+                                {% else %}
+                                    <p class="mensaje-vacio">Sin oficinas registradas.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </section>
+                    {% empty %}
+                    <p class="mensaje-vacio" style="padding: 20px 0;">No hay edificios creados.</p>
+                    {% endfor %}
                 </div>
-                <table>
-                    <thead><tr><th>Nombre</th><th>Edificio Perteneciente</th></tr></thead>
-                    <tbody>
-                        {% for oficina in oficinas %}
-                        <tr><td><strong>{{ oficina.nombre }}</strong></td><td>{{ oficina.edificio.nombre }}</td></tr>
-                        {% empty %}<tr><td colspan="2" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay oficinas creadas.</td></tr>{% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="tab-infraestructura" class="tab-panel">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
-                <div class="contenedor-tabla">
-                    <div class="cabecera-tabla-acciones"><h3>Edificios</h3><button class="btn-primario" onclick="abrirModal('modal-edificio')">+ Nuevo</button></div>
-                </div>
-                <div class="contenedor-tabla">
-                    <div class="cabecera-tabla-acciones"><h3>Puestos de Seguridad</h3><button class="btn-primario" onclick="abrirModal('modal-puesto')">+ Nuevo</button></div>
-                </div>
-            </div>
+            </section>
         </div>
     </main>
 
@@ -142,5 +153,4 @@
     {% elif form_puesto.errors %}
         <div id="open-modal-marker" data-open-modal="modal-puesto" data-tab="tab-infraestructura"></div>
     {% endif %}
-</body>
-</html>
+{% endblock %}

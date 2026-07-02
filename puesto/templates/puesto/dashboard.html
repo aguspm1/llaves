@@ -1,4 +1,5 @@
 {% extends 'puesto/base.html' %}
+{% load static %}
 {% block title %}Recepción | Control de Llaves{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
@@ -29,6 +30,13 @@
     </nav>
 
     <main class="contenido-principal">
+        <div class="cabecera-dashboard">
+            <div>
+                <h2 class="titulo-dashboard">Control de llaves</h2>
+                <p class="subtitulo-dashboard">Cubriendo: {{ puesto_actual }}</p>
+            </div>
+        </div>
+
         <div class="barra-escaner">
             <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código NFC..." autofocus>
         </div>
@@ -91,3 +99,6 @@
 
 {% endblock %}
 
+{% block scripts %}
+<script src="{% static 'puesto/js/escaner.js' %}"></script>
+{% endblock %}

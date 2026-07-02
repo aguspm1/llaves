@@ -4,6 +4,9 @@
 {% block content %}
     <div class="tarjeta-form" style="width: 100%; max-width: 450px;">
         <h3>{{ titulo }}</h3>
+        {% if titulo == 'Editar Autorizado' %}
+        <p style="margin-bottom: 16px; color: #64748b; font-size: 14px;"><strong>Regla vigente:</strong> el personal de oficina debe estar asociado a una oficina concreta; la maestranza no necesita oficina y puede operar en todas las oficinas.</p>
+        {% endif %}
         
         <form method="POST">
             {% csrf_token %}
@@ -11,7 +14,9 @@
                 <div class="campo-form">
                     {{ field.label_tag }}
                     {{ field }}
-                    <span class="error">{{ field.errors }}</span>
+                    {% if field.errors %}
+                        <span class="error" style="color: #dc2626; font-size: 13px; margin-top: 4px; display: block;">{{ field.errors|striptags }}</span>
+                    {% endif %}
                 </div>
             {% endfor %}
             
@@ -21,6 +26,4 @@
             </div>
         </form>
     </div>
-
-</body>
-</html>
+{% endblock %}

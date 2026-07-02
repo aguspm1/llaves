@@ -27,6 +27,9 @@ urlpatterns = [
 
     path('configuracion/', views.configuracion_sistema, name='configuracion_sistema'),
     path('autorizados/editar/<int:id>/', views.editar_autorizado, name='editar_autorizado'),
+    path('configuracion/oficina/editar/<int:id>/', views.editar_oficina, name='editar_oficina'),
+    path('configuracion/edificio/editar/<int:id>/', views.editar_edificio, name='editar_edificio'),
+    path('configuracion/puesto/editar/<int:id>/', views.editar_puesto, name='editar_puesto'),
     path('configuracion/llave/editar/<int:id>/', views.editar_llave, name='editar_llave'),
     path('usuarios/editar/<int:id>/', views.editar_usuario, name='editar_usuario'),
     path('usuarios/archivar/<int:user_id>/', views.archivar_usuario, name='archivar_usuario'),

@@ -38,6 +38,16 @@ def link_callback(uri, rel):
     return uri
 
 
+def leer_json_request(request):
+    if not request.body:
+        return None, JsonResponse({'status': 'error', 'mensaje': 'Cuerpo vacío'}, status=400)
+
+    try:
+        return json.loads(request.body), None
+    except json.JSONDecodeError:
+        return None, JsonResponse({'status': 'error', 'mensaje': 'Formato JSON inválido'}, status=400)
+
+
 # ==========================================
 # 3. VISTAS DE ADMINISTRACIÓN
 # ==========================================
@@ -50,7 +60,8 @@ def registrar_usuario(request):
         form = RegistroUsuarioForm(request.POST)
         if form.is_valid():
             form.save()
-            return redirect('registrar_usuario') # Redirigimos aquí mismo para ver el cambio
+            messages.success(request, 'Usuario creado correctamente.')
+            return redirect('registrar_usuario')
     else:
         form = RegistroUsuarioForm()
     return render(request, 'puesto/registrar_usuario.html', {'form': form, 'usuarios': usuarios})
@@ -62,6 +73,7 @@ def editar_usuario(request, id):
         form = RegistroUsuarioForm(request.POST, instance=registro)
         if form.is_valid():
             form.save()
+            messages.success(request, 'Usuario actualizado correctamente.')
             return redirect('registrar_usuario')
     else:
         # Pre-seleccionamos el rol correcto en el desplegable
@@ -76,29 +88,39 @@ def editar_usuario(request, id):
 
 @user_passes_test(es_administrador, login_url='/')
 def archivar_usuario(request, user_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'mensaje': 'Método no permitido'}, status=405)
+
     usuario = get_object_or_404(Usuario, id=user_id)
-    usuario.is_active = False # Lo desactivamos para que no pueda loguearse
+    usuario.is_active = False
     usuario.save()
+    messages.success(request, 'Usuario archivado correctamente.')
     return redirect('registrar_usuario')
 
 @user_passes_test(es_administrador, login_url='/')
 def gestion_autorizados(request):
-    autorizados = Autorizado.objects.filter(activo=True).order_by('nombre_completo')
+    # La gestión de autorizados vive en la pestaña "Personal Autorizado"
+    # de la pantalla de Configuración (puesto/configuracion.html).
+    # No existe un template propio 'gestion_autorizados.html'; si se
+    # entra a esta URL directamente, redirigimos a Configuración.
     if request.method == 'POST':
         form = AutorizadoForm(request.POST)
         if form.is_valid():
             form.save()
-            return redirect('gestion_autorizados')
-    else:
-        form = AutorizadoForm()
-    return render(request, 'puesto/gestion_autorizados.html', {'autorizados': autorizados, 'form': form})
+            messages.success(request, 'Autorizado registrado correctamente.')
+            return redirect('configuracion_sistema')
+    return redirect('configuracion_sistema')
 
 @user_passes_test(es_administrador, login_url='/')
 def archivar_autorizado(request, autorizado_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'mensaje': 'Método no permitido'}, status=405)
+
     autorizado = get_object_or_404(Autorizado, id=autorizado_id)
     autorizado.activo = False
     autorizado.save()
-    return redirect('gestion_autorizados')
+    messages.success(request, 'Autorizado archivado correctamente.')
+    return redirect('configuracion_sistema')
 
 
 # ==========================================
@@ -143,13 +165,24 @@ def procesar_nfc(request):
     if not request.user.is_authenticated:
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
+        data, error_response = leer_json_request(request)
+        if error_response is not None:
+            return error_response
+
         try:
-            data = json.loads(request.body)
-            codigo = data.get('codigo_nfc')
+            codigo = (data.get('codigo_nfc') or '').strip()
+            if not codigo:
+                return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
+
             llave = Llave.objects.get(codigo_nfc=codigo)
             
             if llave.estado == 'Disponible':
-                return JsonResponse({'status': 'success', 'action': 'retiro_pendiente', 'sector': llave.oficina.nombre})
+                return JsonResponse({
+                    'status': 'success',
+                    'action': 'retiro_pendiente',
+                    'sector': llave.oficina.nombre,
+                    'es_maestranza': False,
+                })
             else:
                 # Buscamos quién tiene la llave
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
@@ -160,7 +193,8 @@ def procesar_nfc(request):
                     'status': 'success', 
                     'action': 'devolucion_pendiente', 
                     'sector': llave.oficina.nombre,
-                    'autorizado_previo': quien_la_tenia
+                    'autorizado_previo': quien_la_tenia,
+                    'es_maestranza': False,
                 })
         except Llave.DoesNotExist:
             return JsonResponse({'status': 'error', 'mensaje': 'Llave no reconocida'})
@@ -196,9 +230,15 @@ def confirmar_retiro(request):
     if not request.user.is_authenticated:
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
+        data, error_response = leer_json_request(request)
+        if error_response is not None:
+            return error_response
+
         try:
-            data = json.loads(request.body)
-            codigo = data.get('codigo_nfc')
+            codigo = (data.get('codigo_nfc') or '').strip()
+            if not codigo:
+                return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
+
             autorizado_id = data.get('autorizado_id')
             identificador = data.get('identificador')
             llave = Llave.objects.get(codigo_nfc=codigo)
@@ -234,10 +274,12 @@ def confirmar_retiro(request):
                     })
                 return JsonResponse({'status': 'error', 'mensaje': 'No hay retiro previo activo'})
             # --- LÓGICA DE RETIRO (La que ya tenías) ---
-            if autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
+            if autorizado.tipo == 'MAESTRANZA':
+                pass
+            elif autorizado.tipo == 'PERSONAL' and autorizado.oficina_id and autorizado.oficina_id != llave.oficina_id:
                 return JsonResponse({
                     'status': 'error',
-                    'mensaje': f'{autorizado.nombre_completo} pertenece a {autorizado.oficina.nombre} y no puede retirar esta llave.'
+                    'mensaje': f'{autorizado.nombre_completo} pertenece a {autorizado.oficina.nombre} y no puede retirar esta llave de otra oficina.'
                 })
 
             RegistroMovimiento.objects.create(llave=llave, autorizado=autorizado, agente_entrega=request.user)
@@ -380,26 +422,31 @@ def configuracion_sistema(request):
             form_edificio = EdificioForm(request.POST)
             if form_edificio.is_valid():
                 form_edificio.save()
+                messages.success(request, 'Edificio creado correctamente.')
                 return redirect('configuracion_sistema')
         elif 'crear_oficina' in request.POST:
             form_oficina = OficinaForm(request.POST)
             if form_oficina.is_valid():
                 form_oficina.save()
+                messages.success(request, 'Oficina creada correctamente.')
                 return redirect('configuracion_sistema')
         elif 'crear_puesto' in request.POST:
             form_puesto = PuestoForm(request.POST)
             if form_puesto.is_valid():
                 form_puesto.save()
+                messages.success(request, 'Puesto creado correctamente.')
                 return redirect('configuracion_sistema')
         elif 'crear_llave' in request.POST:
             form_llave = LlaveForm(request.POST)
             if form_llave.is_valid():
                 form_llave.save()
+                messages.success(request, 'Llave registrada correctamente.')
                 return redirect('configuracion_sistema')
         elif 'crear_autorizado' in request.POST: # NUEVO
             form_autorizado = AutorizadoForm(request.POST)
             if form_autorizado.is_valid():
                 form_autorizado.save()
+                messages.success(request, 'Autorizado registrado correctamente.')
                 return redirect('configuracion_sistema')
 
     contexto = {
@@ -407,10 +454,12 @@ def configuracion_sistema(request):
         'form_oficina': form_oficina,
         'form_puesto': form_puesto,
         'form_llave': form_llave,
-        'form_autorizado': form_autorizado, # NUEVO
+        'form_autorizado': form_autorizado,
         'oficinas': Oficina.objects.all().select_related('edificio'),
         'llaves': Llave.objects.all().select_related('oficina'),
-        'autorizados': Autorizado.objects.filter(activo=True).order_by('nombre_completo'), # NUEVO
+        'autorizados': Autorizado.objects.filter(activo=True).order_by('nombre_completo'),
+        'edificios': Edificio.objects.all().order_by('nombre'),
+        'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
     }
     return render(request, 'puesto/configuracion.html', contexto)
 
@@ -421,15 +470,65 @@ def editar_autorizado(request, id):
         form = AutorizadoForm(request.POST, instance=registro)
         if form.is_valid():
             form.save()
-            return redirect('gestion_autorizados')
+            return redirect('configuracion_sistema')
     else:
         form = AutorizadoForm(instance=registro)
     
-    # Le mandamos el form, el título y a dónde volver al cancelar
     return render(request, 'puesto/editar_generico.html', {
         'form': form, 
         'titulo': 'Editar Autorizado', 
-        'url_volver': 'gestion_autorizados'
+        'url_volver': 'configuracion_sistema'
+    })
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_oficina(request, id):
+    registro = get_object_or_404(Oficina, id=id)
+    if request.method == 'POST':
+        form = OficinaForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('configuracion_sistema')
+    else:
+        form = OficinaForm(instance=registro)
+
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form,
+        'titulo': 'Editar Oficina',
+        'url_volver': 'configuracion_sistema'
+    })
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_edificio(request, id):
+    registro = get_object_or_404(Edificio, id=id)
+    if request.method == 'POST':
+        form = EdificioForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('configuracion_sistema')
+    else:
+        form = EdificioForm(instance=registro)
+
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form,
+        'titulo': 'Editar Edificio',
+        'url_volver': 'configuracion_sistema'
+    })
+
+@user_passes_test(es_administrador, login_url='/')
+def editar_puesto(request, id):
+    registro = get_object_or_404(PuestoSeguridad, id=id)
+    if request.method == 'POST':
+        form = PuestoForm(request.POST, instance=registro)
+        if form.is_valid():
+            form.save()
+            return redirect('configuracion_sistema')
+    else:
+        form = PuestoForm(instance=registro)
+
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form,
+        'titulo': 'Editar Puesto',
+        'url_volver': 'configuracion_sistema'
     })
 
 @user_passes_test(es_administrador, login_url='/')

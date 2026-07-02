@@ -43,7 +43,10 @@
                         <td style="text-align: right;">
                             <a href="{% url 'editar_usuario' persona.id %}" class="link-accion">Editar</a>
                             {% if request.user.id != persona.id %}
-                            <a href="{% url 'archivar_usuario' persona.id %}" class="link-peligro" onclick="return confirm('¿Seguro que desea archivar a este usuario? Ya no podrá iniciar sesión.');">Archivar</a>
+                            <form method="POST" action="{% url 'archivar_usuario' persona.id %}" style="display: inline;" onsubmit="return confirm('¿Seguro que desea archivar a este usuario? Ya no podrá iniciar sesión.');">
+                                {% csrf_token %}
+                                <button type="submit" class="link-peligro" style="background: none; border: none; padding: 0; cursor: pointer;">Archivar</button>
+                            </form>
                             {% endif %}
                         </td>
                     </tr>

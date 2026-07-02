@@ -27,7 +27,11 @@ class Usuario(AbstractUser):
     TURNO_CHOICES = [
         ('MANANA', 'Mañana'),
         ('TARDE', 'Tarde'),
-        ('NOCHE', 'Noche'),
+        ('NOCHE_1', 'Noche 1'),
+        ('NOCHE_2', 'Noche 2'),
+        ('ESPECIAL_DIURNO', 'Turno Especial Diurno'),
+        ('ESPECIAL_TARDE', 'Turno Especial Tarde'),
+        ('ESPECIAL_NOCTURNO', 'Turno Especial Nocturno'),
     ]
 
     username = None 

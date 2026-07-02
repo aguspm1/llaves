@@ -9,10 +9,36 @@
     {% block styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+    {% if messages %}
+        <div class="contenedor-mensajes" aria-live="polite">
+            {% for message in messages %}
+                <div class="mensaje-flash {% if message.tags %}{{ message.tags }}{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
 
     {% block content %}{% endblock %}
 
     <script src="{% static 'puesto/js/main.js' %}"></script>
+    <script>
+        function toggleOficina(button) {
+            const card = button.closest('.card-oficina');
+            if (!card) return;
+            const isCollapsed = card.classList.contains('is-collapsed');
+            card.classList.toggle('is-collapsed', !isCollapsed);
+            button.setAttribute('aria-expanded', String(isCollapsed));
+        }
+
+        function toggleEdificio(button) {
+            const block = button.closest('.bloque-edificio');
+            if (!block) return;
+            const isCollapsed = block.classList.contains('is-collapsed');
+            block.classList.toggle('is-collapsed', !isCollapsed);
+            button.setAttribute('aria-expanded', String(isCollapsed));
+        }
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
