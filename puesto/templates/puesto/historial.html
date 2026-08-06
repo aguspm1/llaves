@@ -12,6 +12,7 @@
                 <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al Tablero</a>
                 {% if user.es_admin %}
                 <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
+                <a href="{% url 'exportar_excel' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
                 {% endif %}
             </div>
         </header>

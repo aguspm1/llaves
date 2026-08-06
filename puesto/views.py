@@ -3,7 +3,10 @@
 # ==========================================
 
 import json
+import csv
 from xhtml2pdf import pisa
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment
 
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse
@@ -307,7 +310,11 @@ def historial(request):
         puesto_id = request.session.get('puesto_id')
         puesto = get_object_or_404(PuestoSeguridad, id=puesto_id)
         movimientos = movimientos.filter(llave__oficina__edificio=puesto.edificio)
-
+        nombre_edificio = puesto.edificio.nombre
+        nombre_puesto = puesto.nombre
+    else:
+        nombre_edificio = "Vista Global (Todos los Edificios)"
+        nombre_puesto = "Administración Central"    
     # 1. Captura de filtros de Fecha
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
     if inicio: 
@@ -358,6 +365,8 @@ def historial(request):
         'devolucion': devolucion,
         'agente_entrega': entrega,
         'agente_recibe': recibe,
+        'nombre_edificio': nombre_edificio,
+        'nombre_puesto': nombre_puesto,
     }
     return render(request, 'puesto/historial.html', contexto)
 
@@ -398,9 +407,22 @@ def exportar_historial_pdf(request):
             Q(agente_recibe__first_name__icontains=recibe) | Q(agente_recibe__last_name__icontains=recibe)
         )
 
+    # ==========================================
+    # NUEVO: Encabezados estéticos para el PDF
+    # ==========================================
+    nombre_edificio = "Vista Global (Todos los Edificios)"
+    nombre_puesto = "Administración Central"
+
     # 5. Renderizado y descarga del documento
     template = get_template('puesto/reporte_pdf.html')
-    html = template.render({'movimientos': movimientos})
+    
+    # NUEVO: Sumamos las variables al contexto del render
+    html = template.render({
+        'movimientos': movimientos,
+        'nombre_edificio': nombre_edificio,
+        'nombre_puesto': nombre_puesto
+    })
+    
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = 'attachment; filename="historial_llaves.pdf"'
     
@@ -564,3 +586,129 @@ def eliminar_llave(request, id):
     get_object_or_404(Llave, id=id).delete()
     messages.success(request, 'Llave eliminada correctamente.')
     return redirect('configuracion_sistema')
+
+@user_passes_test(es_administrador, login_url='/')
+def exportar_historial_csv(request):
+    movimientos = RegistroMovimiento.objects.select_related(
+        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe', 'autorizado_devolucion'
+    ).order_by('-fecha_retiro')
+
+    # Replicar filtros
+    inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
+    if inicio: movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
+    if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
+    
+    oficina = request.GET.get('oficina', '').strip()
+    if oficina: movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    # (Podés sumar el resto de los filtros de texto aquí si querés que Excel también los respete)
+
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="historial_llaves.csv"'
+    
+    # Esto asegura que Excel lea las tildes y las "ñ" correctamente (Formato UTF-8 con BOM)
+    response.write(u'\ufeff'.encode('utf8')) 
+    
+    writer = csv.writer(response, delimiter=';') # Separador por punto y coma
+    writer.writerow(['Oficina', 'Retiró (Autorizado)', 'Legajo/DNI Retiro', 'Fecha Retiro', 'Agente Entrega', 'Devolvió (Autorizado)', 'Legajo/DNI Devolución', 'Fecha Devolución', 'Agente Recibe'])
+
+    for mov in movimientos:
+        f_ret = mov.fecha_retiro.strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
+        f_dev = mov.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
+        
+        leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
+        
+        if mov.autorizado_devolucion:
+            dev_nom = mov.autorizado_devolucion.nombre_completo
+            dev_leg = mov.autorizado_devolucion.legajo or mov.autorizado_devolucion.dni or '-'
+        else:
+            dev_nom = 'EN USO'
+            dev_leg = '-'
+            
+        ag_ent = f"{mov.agente_entrega.first_name} {mov.agente_entrega.last_name}" if mov.agente_entrega else '-'
+        ag_rec = f"{mov.agente_recibe.first_name} {mov.agente_recibe.last_name}" if mov.agente_recibe else '-'
+
+        writer.writerow([
+            mov.llave.oficina.nombre,
+            mov.autorizado.nombre_completo, leg_ret, f_ret, ag_ent,
+            dev_nom, dev_leg, f_dev, ag_rec
+        ])
+
+    return response
+
+@user_passes_test(es_administrador, login_url='/')
+def exportar_historial_excel(request):
+    # 1. Consulta base y filtros (Igual que antes)
+    movimientos = RegistroMovimiento.objects.select_related(
+        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe', 'autorizado_devolucion'
+    ).order_by('-fecha_retiro')
+
+    inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
+    if inicio: movimientos = movimientos.filter(fecha_retiro__date__gte=parse_date(inicio))
+    if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
+    
+    oficina = request.GET.get('oficina', '').strip()
+    if oficina: movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+
+    # 2. Configuración del archivo Excel (.xlsx)
+    response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = 'attachment; filename="auditoria_llaves.xlsx"'
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Historial de Llaves"
+
+    # 3. Definir estilos visuales
+    fuente_cabecera = Font(name='Calibri', bold=True, color="FFFFFF")
+    fondo_cabecera = PatternFill(start_color="3B82F6", end_color="3B82F6", fill_type="solid") # Azul moderno
+    alineacion_centro = Alignment(horizontal="center", vertical="center")
+    alineacion_izq = Alignment(horizontal="left", vertical="center")
+
+    # 4. Escribir y estilizar la fila de cabecera
+    cabeceras = [
+        'Oficina', 'Retiró (Autorizado)', 'Legajo/DNI Retiro', 'Fecha Retiro', 'Agente Entrega', 
+        'Devolvió (Autorizado)', 'Legajo/DNI Devol.', 'Fecha Devolución', 'Agente Recibe'
+    ]
+    ws.append(cabeceras)
+
+    for celda in ws[1]:
+        celda.font = fuente_cabecera
+        celda.fill = fondo_cabecera
+        celda.alignment = alineacion_centro
+
+    # 5. Escribir los datos fila por fila
+    for mov in movimientos:
+        f_ret = mov.fecha_retiro.strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
+        f_dev = mov.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
+        leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
+        
+        if mov.autorizado_devolucion:
+            dev_nom = mov.autorizado_devolucion.nombre_completo
+            dev_leg = mov.autorizado_devolucion.legajo or mov.autorizado_devolucion.dni or '-'
+        else:
+            dev_nom = 'EN USO'
+            dev_leg = '-'
+            
+        ag_ent = f"{mov.agente_entrega.first_name} {mov.agente_entrega.last_name}" if mov.agente_entrega else '-'
+        ag_rec = f"{mov.agente_recibe.first_name} {mov.agente_recibe.last_name}" if mov.agente_recibe else '-'
+
+        fila = [
+            mov.llave.oficina.nombre, mov.autorizado.nombre_completo, leg_ret, 
+            f_ret, ag_ent, dev_nom, dev_leg, f_dev, ag_rec
+        ]
+        ws.append(fila)
+
+    # 6. Auto-ajustar el ancho de las columnas para que todo se lea bien
+    for columna in ws.columns:
+        longitud_maxima = 0
+        letra_columna = columna[0].column_letter
+        for celda in columna:
+            try:
+                if len(str(celda.value)) > longitud_maxima:
+                    longitud_maxima = len(str(celda.value))
+            except:
+                pass
+        ajuste = (longitud_maxima + 4) # Le damos un poquito de margen
+        ws.column_dimensions[letra_columna].width = ajuste
+
+    wb.save(response)
+    return response
