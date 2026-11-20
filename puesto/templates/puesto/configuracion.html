@@ -151,7 +151,7 @@
                 <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
                     <span class="toggle-icon">▾</span>
                     <div>
-                        <h4 style="color: #475569;">Personal de Maestranza Transversal</h4>
+                        <h4 style="color: #475569;">Personal de Maestranza </h4>
                         <p style="margin: 0;">{{ maestranzas|length }} personas registradas con acceso global</p>
                     </div>
                 </button>
@@ -371,7 +371,7 @@
         function abrirModalMaestranza() {
             document.querySelector('#modal-autorizado #id_oficina').value = '';
             document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
-            document.getElementById('oficina-display-auth').textContent = 'Se le permitirá acceso transversal a las llaves';
+            document.getElementById('oficina-display-auth').textContent = 'Se le permitirá acceso a las llaves de todas las oficinas.';
             document.getElementById('titulo-modal-autorizado').textContent = 'Nueva Maestranza';
             
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
