@@ -6,7 +6,10 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% endif %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
                 {% if control_automotor_habilitado %}
                 <a href="{% url 'control_automotor' %}">Control Automotor</a>
@@ -20,7 +23,9 @@
                         {% if control_automotor_habilitado %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
                         {% endif %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -105,6 +110,8 @@
                         <th>Usuario</th>
                         <th>DNI</th>
                         <th>Personal / Sector</th>
+                        <th>Puesto de entrega</th>
+                        <th>Puesto de devolución</th>
                         <th>Agente y fecha de entrega</th>
                         <th>Agente y fecha de devolución</th>
                     </tr>
@@ -116,11 +123,13 @@
                         <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
                         <td>{{ registro.dni_entrega }}</td>
                         <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
+                        <td>{{ registro.puesto_entrega.nombre|default:"—" }}</td>
+                        <td>{{ registro.puesto_recibe.nombre|default:"—" }}</td>
                         <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
                         <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="mensaje-vacio">Todavía no hay devoluciones registradas.</td></tr>
+                    <tr><td colspan="8" class="mensaje-vacio">Todavía no hay devoluciones registradas.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

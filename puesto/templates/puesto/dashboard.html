@@ -8,7 +8,10 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
+                {% endif %}
                 {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
                 {% endif %}
@@ -26,12 +29,17 @@
                         {% if control_automotor_habilitado %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
                         {% endif %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
                 <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+                {% if not llaves_habilitado and not bicicletero_habilitado and not control_automotor_habilitado and not user.es_jefatura_operativa and not user.es_admin %}
+                <a href="{% url 'seleccionar_puesto' %}">Seleccionar otro puesto</a>
                 {% endif %}
             </div>
         </div>
@@ -56,10 +64,29 @@
             </div>
         </div>
 
+        {% if solo_lectura_global and llaves_habilitado %}
+        <div class="aviso-solo-lectura" role="status">
+            Vista de consulta. Para operar, elija un puesto en el menú lateral.
+        </div>
+        {% endif %}
+
+        {% if not llaves_habilitado %}
+        <div class="aviso-solo-lectura" role="status">
+            {% if solo_lectura_global %}
+            No hay puestos con el módulo Tablero de Llaves habilitado.
+            {% else %}
+            Este puesto no tiene habilitado el módulo Tablero de Llaves.
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if operaciones_habilitadas %}
         <div class="barra-escaner">
             <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código NFC..." autofocus>
         </div>
+        {% endif %}
 
+        {% if llaves_habilitado %}
         <div class="tablero-grid">
             
             <section class="seccion-llaves">
@@ -113,7 +140,10 @@
             </section>
             
         </div>
-    <div id="modal-nfc" class="modal-overlay oculto">
+        {% endif %}
+
+        {% if operaciones_habilitadas %}
+        <div id="modal-nfc" class="modal-overlay oculto">
         <div class="modal-contenido">
             <div class="modal-cabecera">
                 <h3 id="modal-titulo">Retiro de Llave</h3>
@@ -137,9 +167,12 @@
             </div>
         </div>
     </div>
+        {% endif %}
 
 {% endblock %}
 
 {% block scripts %}
+{% if operaciones_habilitadas %}
 <script src="{% static 'puesto/js/escaner.js' %}?v=3"></script>
+{% endif %}
 {% endblock %}

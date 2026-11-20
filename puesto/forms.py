@@ -28,6 +28,10 @@ class RegistroUsuarioForm(forms.ModelForm):
             'legajo': 'Número de Legajo',
             'turno': 'Turno de Guardia',
         }
+        error_messages = {
+            'dni': {'unique': 'Ya existe un usuario con este DNI.'},
+            'legajo': {'unique': 'Ya existe un usuario con este número de legajo.'},
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -50,8 +54,11 @@ class RegistroUsuarioForm(forms.ModelForm):
         division = cleaned_data.get('division')
         
         if rol in ['AGENTE', 'AGENTE_CONTRATADO']:
-            if not turno:
+            requiere_turno = nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']
+            if requiere_turno and not turno:
                 self.add_error('turno', 'El turno es obligatorio para Agentes de Seguridad.')
+            elif not requiere_turno:
+                cleaned_data['turno'] = None
             
             # Si es de planta, exigimos el legajo
             if rol == 'AGENTE' and not legajo:
@@ -310,8 +317,22 @@ class OficinaForm(forms.ModelForm):
 class PuestoForm(forms.ModelForm):
     class Meta:
         model = PuestoSeguridad
-        fields = ['nombre', 'edificio']
-        labels = {'nombre': 'Nombre del Puesto', 'edificio': 'Edificio'}
+        fields = [
+            'nombre', 'edificio', 'modulo_llaves', 'modulo_bicicletero',
+            'modulo_automotor',
+        ]
+        labels = {
+            'nombre': 'Nombre del Puesto',
+            'edificio': 'Edificio',
+            'modulo_llaves': 'Tablero de Llaves',
+            'modulo_bicicletero': 'Bicicletero',
+            'modulo_automotor': 'Control Automotor',
+        }
+        help_texts = {
+            'modulo_llaves': 'Habilita la consulta y entrega/devolución de llaves.',
+            'modulo_bicicletero': 'Habilita las operaciones del bicicletero.',
+            'modulo_automotor': 'Habilita las operaciones del control automotor.',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

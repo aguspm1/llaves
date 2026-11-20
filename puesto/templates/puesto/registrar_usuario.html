@@ -9,17 +9,39 @@
                 <h2>Directorio del Personal (Sistema)</h2>
                 <p class="subtitulo-pagina">Gestión de agentes, cargos jerárquicos y administradores del sistema.</p>
             </div>
-            <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
+            <div class="acciones-cabecera-pagina">
+                <button class="btn-primario" onclick="abrirModal('modal-usuario')">+ Nuevo Usuario</button>
+                <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
+            </div>
         </header>
 
         <section class="tarjeta-form organigrama">
-            <h3>Organigrama de agentes</h3>
-            <p class="organigrama-ayuda">Subdirección → Departamentos → Divisiones → Agentes</p>
+            <h3>Organigrama institucional</h3>
+            <p class="organigrama-ayuda">Seleccione un nombre para editarlo o archívelo desde el organigrama.</p>
+            <section class="organigrama-administracion organigrama-subdireccion" aria-labelledby="titulo-division-administrativa">
+                <header class="organigrama-administracion-cabecera">
+                    <div>
+                        <span class="organigrama-administracion-etiqueta">Gestión interna</span>
+                        <h4 id="titulo-division-administrativa">División Administrativa</h4>
+                        <p>Personal de apoyo y administración del sistema.</p>
+                    </div>
+                    <span class="organigrama-administracion-cantidad">
+                        {{ organigrama.administrativos|length }} integrante{% if organigrama.administrativos|length != 1 %}s{% endif %}
+                    </span>
+                </header>
+                <div class="organigrama-personas">
+                    {% for persona in organigrama.administrativos %}
+                    {% include "puesto/_organigrama_persona.html" with persona=persona %}
+                    {% empty %}
+                    <span class="organigrama-vacio">Sin personal administrativo registrado</span>
+                    {% endfor %}
+                </div>
+            </section>
             <div class="organigrama-subdireccion">
                 <h4>Subdirección</h4>
                 <div class="organigrama-personas">
                     {% for persona in organigrama.subdirectores %}
-                    <span class="organigrama-persona">{{ persona.get_full_name }}</span>
+                    {% include "puesto/_organigrama_persona.html" with persona=persona %}
                     {% empty %}
                     <span class="organigrama-vacio">Sin subdirector/a asignado/a</span>
                     {% endfor %}
@@ -33,7 +55,7 @@
                             <strong>Jefatura de departamento</strong>
                             <div class="organigrama-personas">
                                 {% for persona in departamento.jefaturas %}
-                                <span class="organigrama-persona">{{ persona.get_full_name }}</span>
+                                {% include "puesto/_organigrama_persona.html" with persona=persona %}
                                 {% empty %}
                                 <span class="organigrama-vacio">Sin jefe/a asignado/a</span>
                                 {% endfor %}
@@ -48,7 +70,7 @@
                                     <strong>Jefatura de división</strong>
                                     <div class="organigrama-personas">
                                         {% for persona in division.jefaturas %}
-                                        <span class="organigrama-persona">{{ persona.get_full_name }}</span>
+                                        {% include "puesto/_organigrama_persona.html" with persona=persona %}
                                         {% empty %}
                                         <span class="organigrama-vacio">Sin jefe/a asignado/a</span>
                                         {% endfor %}
@@ -58,7 +80,7 @@
                                     <strong>Agentes</strong>
                                     <div class="organigrama-personas">
                                         {% for persona in division.agentes %}
-                                        <span class="organigrama-persona">{{ persona.get_full_name }}</span>
+                                        {% include "puesto/_organigrama_persona.html" with persona=persona %}
                                         {% empty %}
                                         <span class="organigrama-vacio">Sin agentes asignados</span>
                                         {% endfor %}
@@ -77,71 +99,12 @@
                 <h4>Perfiles pendientes de asignación</h4>
                 <div class="organigrama-personas">
                     {% for persona in organigrama.sin_dependencia %}
-                    <span class="organigrama-persona">{{ persona.get_full_name }}</span>
+                    {% include "puesto/_organigrama_persona.html" with persona=persona %}
                     {% endfor %}
                 </div>
             </div>
             {% endif %}
         </section>
-        
-        <div class="contenedor-tabla">
-            <div class="cabecera-tabla-acciones">
-                <h3>Usuarios Activos</h3>
-                <button class="btn-primario" onclick="abrirModal('modal-usuario')">+ Nuevo Usuario</button>
-            </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Nombre</th>
-                        <th>DNI / Legajo</th>
-                        <th>Rol</th>
-                        <th>Cargo / dependencia</th>
-                        <th>Turno</th>
-                        <th style="text-align: right;">Acción</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for persona in usuarios %}
-                    <tr>
-                        <td><strong>{{ persona.last_name }}, {{ persona.first_name }}</strong></td>
-                        <td>
-                            DNI: {{ persona.dni }}<br>
-                            <small style="color: #64748b;">Leg: {{ persona.legajo|default:"-" }}</small>
-                        </td>
-                        <td>
-                            {% if persona.es_admin %}<span class="badge badge-admin">Admin</span>
-                            {% else %}<span class="badge badge-agente">Agente</span>{% endif %}
-                        </td>
-                        <td>
-                            {% if persona.es_admin %}
-                                —
-                            {% else %}
-                                {{ persona.get_nivel_jerarquico_display }}<br>
-                                <small style="color: #64748b;">
-                                    {% if persona.division %}{{ persona.get_division_display }}
-                                    {% elif persona.departamento %}{{ persona.get_departamento_display }}
-                                    {% else %}Sin dependencia asignada{% endif %}
-                                </small>
-                            {% endif %}
-                        </td>
-                        <td>{{ persona.get_turno_display|default:"-" }}</td>
-                        <td style="text-align: right;">
-                            <a href="{% url 'editar_usuario' persona.id %}" class="link-accion">Editar</a>
-                            {% if request.user.id != persona.id %}
-                            <form method="POST" action="{% url 'archivar_usuario' persona.id %}" style="display: inline;" onsubmit="return confirm('¿Seguro que desea archivar a este usuario? Ya no podrá iniciar sesión.');">
-                                {% csrf_token %}
-                                <button type="submit" class="link-peligro" style="background: none; border: none; padding: 0; cursor: pointer;">Archivar</button>
-                            </form>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="6" class="mensaje-vacio" style="text-align: center; padding: 40px;">No hay usuarios activos.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
     </main>
 
     <div id="modal-usuario" class="modal-overlay oculto">

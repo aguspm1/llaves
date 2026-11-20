@@ -17,6 +17,8 @@
                 <th>Usuario</th>
                 <th>DNI</th>
                 <th>Personal / Sector</th>
+                <th>Puesto de entrega</th>
+                <th>Puesto de devolución</th>
                 <th>Agente y fecha de entrega</th>
                 <th>Agente y fecha de devolución</th>
             </tr>
@@ -28,11 +30,13 @@
                 <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
                 <td>{{ registro.dni_entrega }}</td>
                 <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
+                <td>{{ registro.puesto_entrega.nombre|default:"—" }}</td>
+                <td>{{ registro.puesto_recibe.nombre|default:"—" }}</td>
                 <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
                 <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="6" style="text-align: center;">No se encontraron devoluciones.</td></tr>
+            <tr><td colspan="8" style="text-align: center;">No se encontraron devoluciones.</td></tr>
             {% endfor %}
         </tbody>
     </table>

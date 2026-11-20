@@ -6,7 +6,10 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% endif %}
                 <a href="{% url 'bicicletero' %}" class="activo">Bicicletero</a>
                 {% if control_automotor_habilitado %}
                 <a href="{% url 'control_automotor' %}">Control Automotor</a>
@@ -20,7 +23,9 @@
                         {% if control_automotor_habilitado %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
                         {% endif %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -49,6 +54,12 @@
             </div>
         </div>
 
+        {% if solo_lectura_global %}
+        <div class="aviso-solo-lectura" role="status">
+            Vista de consulta. Para operar, elija un puesto en el menú lateral.
+        </div>
+        {% endif %}
+
         <section class="seccion-bicicletero">
             <h3>Estado de los números</h3>
             <div class="grilla-bicicletero">
@@ -59,23 +70,36 @@
                             <span class="numero-espacio">Espacio {{ espacio.numero }}</span>
                             <span class="badge badge-naranja">Asignado</span>
                         </div>
+                        <small class="detalle-espacio">
+                            Entregado desde: {{ espacio.registro.puesto_entrega.nombre|default:"Puesto no registrado" }}
+                        </small>
+                        {% if operaciones_habilitadas %}
                         <form method="post" class="form-espacio form-devolucion">
                             {% csrf_token %}
                             <input type="hidden" name="accion" value="devolver">
                             <input type="hidden" name="numero" value="{{ espacio.numero }}">
                             <button type="submit" class="btn-primario btn-pequeno btn-devolver">Confirmar devolución</button>
                         </form>
+                        {% endif %}
                     </div>
                     {% else %}
+                        {% if operaciones_habilitadas %}
                         <button type="button" class="boton-espacio espacio-disponible" data-asignar-espacio="{{ espacio.numero }}">
                         <span class="numero-espacio">Espacio {{ espacio.numero }}</span>
                         <span class="badge badge-verde">Disponible</span>
                     </button>
+                    {% else %}
+                    <div class="boton-espacio espacio-disponible">
+                        <span class="numero-espacio">Espacio {{ espacio.numero }}</span>
+                        <span class="badge badge-verde">Disponible</span>
+                    </div>
+                    {% endif %}
                     {% endif %}
                 {% endfor %}
             </div>
         </section>
 
+        {% if operaciones_habilitadas %}
         <div id="modal-entrega-bicicletero" class="modal-overlay {% if not abrir_modal_entrega %}oculto{% endif %}">
             <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-entrega-bicicletero">
                 <div class="modal-cabecera">
@@ -122,10 +146,12 @@
                 </div>
             </div>
         </div>
+        {% endif %}
     </main>
 {% endblock %}
 
 {% block scripts %}
+{% if operaciones_habilitadas %}
 <script>
     const modalEntrega = document.getElementById('modal-entrega-bicicletero');
     let botonEspacioSeleccionado = null;
@@ -193,4 +219,5 @@
         if (formularioPendienteDevolucion) formularioPendienteDevolucion.submit();
     });
 </script>
+{% endif %}
 {% endblock %}

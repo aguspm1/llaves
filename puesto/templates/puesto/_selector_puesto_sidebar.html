@@ -1,0 +1,23 @@
+{% if user.es_jefatura_operativa %}
+<div class="menu-historial menu-selector-puesto">
+    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-puestos">
+        Ver puesto
+    </button>
+    <div class="submenu-historial" id="submenu-puestos">
+        <form method="post" action="{% url 'seleccionar_puesto' %}" class="selector-puesto-form">
+            {% csrf_token %}
+            <button type="submit" name="puesto_id" value="" class="selector-puesto-opcion {% if not puesto_sidebar_actual %}activo{% endif %}">
+                Vista global
+            </button>
+        </form>
+        {% for puesto in puestos_sidebar %}
+        <form method="post" action="{% url 'seleccionar_puesto' %}" class="selector-puesto-form">
+            {% csrf_token %}
+            <button type="submit" name="puesto_id" value="{{ puesto.id }}" class="selector-puesto-opcion {% if puesto.id == puesto_sidebar_actual.id %}activo{% endif %}">
+                {{ puesto.nombre }} - {{ puesto.edificio.nombre }}
+            </button>
+        </form>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

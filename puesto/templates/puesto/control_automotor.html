@@ -7,14 +7,14 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
-                {% if user.puede_operar_globalmente or request.session.puesto_id %}
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% endif %}
                 {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
                 {% endif %}
-                {% endif %}
                 <a href="{% url 'control_automotor' %}" class="activo">Control Automotor</a>
-                {% if control_automotor_habilitado %}
                 <div class="menu-historial">
                     <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
                         Historial
@@ -25,13 +25,12 @@
                         {% endif %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
                         {% if bicicletero_habilitado %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
                         {% endif %}
                     </div>
                 </div>
-                {% else %}
-                <a href="{% url 'seleccionar_puesto' %}">Seleccionar puesto para llaves</a>
-                {% endif %}
                 {% if user.es_admin %}
                 <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
@@ -58,6 +57,12 @@
             </div>
         </header>
 
+        {% if solo_lectura_global %}
+        <div class="aviso-solo-lectura" role="status">
+            Vista de consulta. Para operar, elija un puesto en el menú lateral.
+        </div>
+        {% endif %}
+
         <section class="seccion-bicicletero">
             <h3>Estado de los autos</h3>
             <div class="grilla-automotor">
@@ -78,6 +83,12 @@
                     <p class="aviso-llave-automotor">La última devolución no incluyó la llave.</p>
                     {% endif %}
                     {% if item.registro %}
+                    <small class="detalle-automotor">
+                        Salida registrada desde: {{ item.registro.puesto_entrega.nombre|default:"Puesto no registrado" }}
+                    </small>
+                    {% endif %}
+                    {% if operaciones_habilitadas %}
+                    {% if item.registro %}
                     <button type="button" class="btn-primario btn-pequeno" data-devolver-auto="{{ item.auto.id }}" data-nombre-auto="{{ item.auto.nombre_visible }}">
                         Registrar devolución
                     </button>
@@ -85,6 +96,7 @@
                     <button type="button" class="btn-secundario btn-pequeno" data-salida-auto="{{ item.auto.id }}" data-nombre-auto="{{ item.auto.nombre_visible }}">
                         Registrar salida
                     </button>
+                    {% endif %}
                     {% endif %}
                 </article>
                 {% empty %}
@@ -231,6 +243,7 @@
     </div>
     {% endif %}
 
+    {% if operaciones_habilitadas %}
     <div id="modal-salida-automotor" class="modal-overlay {% if modal_abierto != 'salida' %}oculto{% endif %}">
         <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-salida-automotor">
             <div class="modal-cabecera">
@@ -291,10 +304,12 @@
             </form>
         </div>
     </div>
+    {% endif %}
     {{ choferes_destino_libre|json_script:"choferes-destino-libre" }}
 {% endblock %}
 
 {% block scripts %}
+{% if operaciones_habilitadas %}
 <script>
     const modalSalidaAutomotor = document.getElementById('modal-salida-automotor');
     const modalDevolucionAutomotor = document.getElementById('modal-devolucion-automotor');
@@ -376,4 +391,5 @@
         modalEdicionAuto.classList.remove('oculto');
     }
 </script>
+{% endif %}
 {% endblock %}

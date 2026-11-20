@@ -48,6 +48,12 @@
                                         {% for puesto in edificio.puestoseguridad_set.all %}
                                             <span class="chip-puesto">
                                                 <span>{{ puesto.nombre }}</span>
+                                                <span class="chip-modulos">
+                                                    {% if puesto.modulo_llaves %}<small>Llaves</small>{% endif %}
+                                                    {% if puesto.modulo_bicicletero %}<small>Bicicletero</small>{% endif %}
+                                                    {% if puesto.modulo_automotor %}<small>Automotor</small>{% endif %}
+                                                    {% if not puesto.modulo_llaves and not puesto.modulo_bicicletero and not puesto.modulo_automotor %}<small>Sin módulos</small>{% endif %}
+                                                </span>
                                                 <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
                                                 <a href="{% url 'eliminar_puesto' puesto.id %}" class="link-peligro chip-link" style="margin-left:4px;" onclick="return confirm('¿Eliminar Puesto?');">Eliminar</a>
                                             </span>
@@ -66,6 +72,10 @@
                                                 <span class="toggle-icon">▾</span>
                                                 <div>
                                                     <h4>{{ oficina.nombre }}</h4>
+                                                    <p class="resumen-personal-oficina">
+                                                        {{ oficina.personal_activo|length }} persona{% if oficina.personal_activo|length != 1 %}s{% endif %} ·
+                                                        {% for persona in oficina.personal_activo %}{{ persona.nombre_completo }}{% if not forloop.last %}, {% endif %}{% empty %}Sin personal asignado{% endfor %}
+                                                    </p>
                                                 </div>
                                             </button>
                                             <div class="acciones-card">
@@ -78,7 +88,7 @@
                                             
                                             <div class="bloque-card">
                                                 <h5>Personal asignado</h5>
-                                                {% with personas=oficina.autorizados.all %}
+                                                {% with personas=oficina.personal_activo %}
                                                     {% if personas %}
                                                         <ul>
                                                             {% for persona in personas %}
@@ -266,7 +276,11 @@
                 <form method="POST">
                     {% csrf_token %} 
                     {% for field in form_oficina %}
-                        <div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
+                        <div class="campo-form">
+                            {{ field.label_tag }} {{ field }}
+                            {% if field.help_text %}<small class="ayuda-form">{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
                     {% endfor %}
                     <button type="submit" name="crear_oficina" class="btn-primario" style="width: 100%;">Guardar Oficina</button>
                 </form>
@@ -302,13 +316,21 @@
                 <form method="POST">
                     {% csrf_token %} 
                     {% for field in form_puesto %}
-                        <div class="campo-form">{{ field.label_tag }} {{ field }} {{ field.errors }}</div>
+                        <div class="campo-form">
+                            {{ field.label_tag }} {{ field }}
+                            {% if field.help_text %}<small class="ayuda-form">{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
                     {% endfor %} 
                     <button type="submit" name="crear_puesto" class="btn-primario" style="width: 100%;">Guardar Puesto</button>
                 </form>
             </div>
         </div>
     </div>
+
+    {% if form_autorizado.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-autorizado"></div>
+    {% endif %}
 
     <script>
         function abrirModalOficina(edificioId, edificioNombre) {
@@ -396,6 +418,7 @@
             if(selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
             if(esChofer) esChofer.addEventListener('change', ajustarCamposAutorizado);
+            ajustarCamposAutorizado();
         });
     </script>
 {% endblock %}

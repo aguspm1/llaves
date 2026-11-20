@@ -6,7 +6,10 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% endif %}
                 {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
                 {% endif %}
@@ -24,7 +27,9 @@
                         {% if control_automotor_habilitado %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
                         {% endif %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}" class="activo">Retiro y entrega de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}

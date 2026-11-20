@@ -119,6 +119,14 @@
             }
 
             const nivel = nivelSelect ? nivelSelect.value : '';
+            const requiereTurno = !esAdmin && ['JEFE_DIVISION', 'AGENTE'].includes(nivel);
+            if (cajaTurno) {
+                cajaTurno.style.display = requiereTurno ? 'block' : 'none';
+            }
+            if (inputTurno) {
+                inputTurno.required = requiereTurno;
+                if (!requiereTurno) inputTurno.value = '';
+            }
             if (!esAdmin && cajaDepartamento) {
                 cajaDepartamento.style.display = nivel === 'JEFE_DEPARTAMENTO' ? 'block' : 'none';
             }

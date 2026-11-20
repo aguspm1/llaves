@@ -9,6 +9,9 @@ class Edificio(models.Model):
 class PuestoSeguridad(models.Model):
     nombre = models.CharField(max_length=100)
     edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE)
+    modulo_llaves = models.BooleanField(default=False)
+    modulo_bicicletero = models.BooleanField(default=False)
+    modulo_automotor = models.BooleanField(default=False)
     def __str__(self): return f"{self.nombre} ({self.edificio.nombre})"
 
 # --- 2. USUARIOS DEL SISTEMA (Agentes y Admins) ---
@@ -79,6 +82,16 @@ class Usuario(AbstractUser):
     @property
     def puede_operar_globalmente(self):
         return self.es_admin or self.nivel_jerarquico == 'SUBDIRECTOR'
+
+    @property
+    def es_jefatura_operativa(self):
+        return not self.es_admin and self.nivel_jerarquico in [
+            'SUBDIRECTOR', 'JEFE_DEPARTAMENTO', 'JEFE_DIVISION',
+        ]
+
+    @property
+    def puede_ver_estados_globalmente(self):
+        return self.es_admin or self.es_jefatura_operativa
 
     @property
     def puede_operar_automotor_globalmente(self):
@@ -154,6 +167,10 @@ class RegistroMovimiento(models.Model):
 
 class RegistroBicicletero(models.Model):
     numero = models.PositiveSmallIntegerField()
+    puesto_entrega = models.ForeignKey(
+        PuestoSeguridad, related_name='entregas_bicicletero',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
     nombre_entrega = models.CharField(max_length=100)
     apellido_entrega = models.CharField(max_length=100)
     dni_entrega = models.CharField(max_length=20)
@@ -174,6 +191,10 @@ class RegistroBicicletero(models.Model):
         on_delete=models.SET_NULL, null=True, blank=True
     )
     fecha_devolucion = models.DateTimeField(null=True, blank=True)
+    puesto_recibe = models.ForeignKey(
+        PuestoSeguridad, related_name='devoluciones_bicicletero',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
 
     class Meta:
         constraints = [
@@ -230,6 +251,10 @@ class RegistroAutomotor(models.Model):
         Usuario, related_name='salidas_automotor_registradas',
         on_delete=models.SET_NULL, null=True,
     )
+    puesto_entrega = models.ForeignKey(
+        PuestoSeguridad, related_name='registros_automotor_entregados',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
     fecha_salida = models.DateTimeField(auto_now_add=True)
     chofer_devolucion = models.ForeignKey(
         Chofer, related_name='devoluciones_automotor',
@@ -238,6 +263,10 @@ class RegistroAutomotor(models.Model):
     llave_devuelta = models.BooleanField(null=True, blank=True)
     agente_recibe = models.ForeignKey(
         Usuario, related_name='devoluciones_automotor_registradas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    puesto_recibe = models.ForeignKey(
+        PuestoSeguridad, related_name='registros_automotor_recibidos',
         on_delete=models.SET_NULL, null=True, blank=True,
     )
     fecha_devolucion = models.DateTimeField(null=True, blank=True)

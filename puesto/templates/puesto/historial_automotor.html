@@ -6,8 +6,11 @@
         <div>
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
-                {% if bicicletero_habilitado %}
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                {% if llaves_habilitado %}
                 <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% endif %}
+                {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
                 {% endif %}
                 <a href="{% url 'control_automotor' %}">Control Automotor</a>
@@ -22,7 +25,7 @@
                         {% if control_automotor_habilitado %}
                         <a href="{% url 'historial_automotor' %}" class="activo">Control Automotor</a>
                         {% endif %}
-                        {% if bicicletero_habilitado %}
+                        {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
                         {% endif %}
                     </div>
@@ -107,6 +110,8 @@
                         <th>Auto / patente</th>
                         <th>Chofer salida</th>
                         <th>Destino</th>
+                        <th>Puesto de salida</th>
+                        <th>Puesto de devolución</th>
                         <th>Agente y fecha de salida</th>
                         <th>Chofer devolución</th>
                         <th>Llave devuelta</th>
@@ -119,13 +124,15 @@
                         <td>{{ movimiento.auto.nombre_visible }}<br><small>{{ movimiento.auto.patente|default:"Patente pendiente" }}</small></td>
                         <td>{{ movimiento.chofer_salida.nombre_completo }}</td>
                         <td>{% if movimiento.destino %}{{ movimiento.destino }}{% else %}Destino libre{% endif %}</td>
+                        <td>{{ movimiento.puesto_entrega.nombre|default:"—" }}</td>
+                        <td>{{ movimiento.puesto_recibe.nombre|default:"—" }}</td>
                         <td>{{ movimiento.agente_entrega.get_full_name|default:"—" }}<br>{{ movimiento.fecha_salida|date:"d/m/Y H:i" }}</td>
                         <td>{{ movimiento.chofer_devolucion.nombre_completo|default:"En uso" }}</td>
                         <td>{% if movimiento.fecha_devolucion %}{% if movimiento.llave_devuelta %}Sí{% else %}No{% endif %}{% else %}—{% endif %}</td>
                         <td>{{ movimiento.agente_recibe.get_full_name|default:"—" }}<br>{{ movimiento.fecha_devolucion|date:"d/m/Y H:i"|default:"En uso" }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="7" class="mensaje-vacio">Todavía no hay movimientos registrados.</td></tr>
+                    <tr><td colspan="9" class="mensaje-vacio">Todavía no hay movimientos registrados.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
