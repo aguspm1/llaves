@@ -29,7 +29,7 @@
                     </div>
                 </div>
                 {% if user.es_admin %}
-                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
                 {% endif %}
             </div>
@@ -54,7 +54,7 @@
             </div>
             <div style="display: flex; gap: 12px;">
                 <a href="{% url 'bicicletero' %}" class="btn-secundario">Volver al bicicletero</a>
-                {% if user.es_admin %}
+                {% if user.puede_descargar_historial %}
                 <a href="{% url 'exportar_historial_bicicletero_pdf' %}?{{ export_query }}" class="btn-primario">Exportar PDF</a>
                 <a href="{% url 'exportar_historial_bicicletero_excel' %}?{{ export_query }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
                 {% endif %}
@@ -106,26 +106,28 @@
             <table>
                 <thead>
                     <tr>
+                        <th>Fecha y hora de entrega</th>
                         <th>Número</th>
                         <th>Usuario</th>
                         <th>DNI</th>
                         <th>Personal / Sector</th>
                         <th>Puesto de entrega</th>
                         <th>Puesto de devolución</th>
-                        <th>Agente y fecha de entrega</th>
+                        <th>Agente de entrega</th>
                         <th>Agente y fecha de devolución</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for registro in page_obj %}
                     <tr>
+                        <td>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
                         <td><span class="badge badge-naranja badge-numero-bicicletero">{{ registro.numero }}</span></td>
                         <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
                         <td>{{ registro.dni_entrega }}</td>
                         <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
                         <td>{{ registro.puesto_entrega.nombre|default:"—" }}</td>
                         <td>{{ registro.puesto_recibe.nombre|default:"—" }}</td>
-                        <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
+                        <td>{{ registro.agente_entrega.get_full_name|default:"—" }}</td>
                         <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
                     </tr>
                     {% empty %}

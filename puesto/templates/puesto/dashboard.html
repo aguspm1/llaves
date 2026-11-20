@@ -35,7 +35,7 @@
                     </div>
                 </div>
                 {% if user.es_admin %}
-                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
                 {% endif %}
                 {% if not llaves_habilitado and not bicicletero_habilitado and not control_automotor_habilitado and not user.es_jefatura_operativa and not user.es_admin %}
@@ -87,6 +87,74 @@
         {% endif %}
 
         {% if llaves_habilitado %}
+        {% if vista_global_tablero %}
+        <div class="tablero-global-edificios">
+            {% for grupo_edificio in tablero_por_edificio %}
+            <section class="bloque-tablero-edificio">
+                <header class="cabecera-tablero-edificio">
+                    <div>
+                        <h3>{{ grupo_edificio.edificio.nombre }}</h3>
+                        <p>Tablero compartido por los puestos de este edificio.</p>
+                    </div>
+                    <div class="puestos-tablero-edificio">
+                        <strong>Puestos con Tablero de Llaves</strong>
+                        <div class="lista-puestos-tablero">
+                            {% for puesto in grupo_edificio.puestos %}
+                            <span class="puesto-tablero-etiqueta">{{ puesto.nombre }}</span>
+                            {% empty %}
+                            <span class="mensaje-vacio">No hay puestos con el módulo habilitado.</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </header>
+
+                <div class="tablero-grid">
+                    <section class="seccion-llaves">
+                        <h3>Disponibles ({{ grupo_edificio.disponibles|length }})</h3>
+                        <div class="grilla-tarjetas">
+                            {% regroup grupo_edificio.disponibles by oficina as disponibles_por_oficina %}
+                            {% for grupo in disponibles_por_oficina %}
+                            <div class="tarjeta-llave disponible">
+                                <h4>{{ grupo.grouper.nombre }}</h4>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
+                                    {% for llave in grupo.list %}
+                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                    {% endfor %}
+                                </div>
+                                <span class="badge badge-verde">{{ grupo.list|length }} Disponible{{ grupo.list|length|pluralize }}</span>
+                            </div>
+                            {% empty %}
+                            <p class="mensaje-vacio">No hay llaves disponibles.</p>
+                            {% endfor %}
+                        </div>
+                    </section>
+
+                    <section class="seccion-llaves">
+                        <h3>En Uso ({{ grupo_edificio.en_uso|length }})</h3>
+                        <div class="grilla-tarjetas">
+                            {% regroup grupo_edificio.en_uso by oficina as en_uso_por_oficina %}
+                            {% for grupo in en_uso_por_oficina %}
+                            <div class="tarjeta-llave en-uso">
+                                <h4>{{ grupo.grouper.nombre }}</h4>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
+                                    {% for llave in grupo.list %}
+                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                    {% endfor %}
+                                </div>
+                                <span class="badge badge-naranja">{{ grupo.list|length }} En Uso</span>
+                            </div>
+                            {% empty %}
+                            <p class="mensaje-vacio">No hay llaves entregadas.</p>
+                            {% endfor %}
+                        </div>
+                    </section>
+                </div>
+            </section>
+            {% empty %}
+            <p class="mensaje-vacio">No hay edificios con llaves o puestos para mostrar.</p>
+            {% endfor %}
+        </div>
+        {% else %}
         <div class="tablero-grid">
             
             <section class="seccion-llaves">
@@ -140,6 +208,7 @@
             </section>
             
         </div>
+        {% endif %}
         {% endif %}
 
         {% if operaciones_habilitadas %}

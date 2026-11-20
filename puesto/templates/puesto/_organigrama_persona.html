@@ -1,12 +1,15 @@
-<div class="organigrama-persona">
-    <div class="organigrama-persona-info">
-        <a class="organigrama-persona-nombre" href="{% url 'editar_usuario' persona.id %}">{{ persona.get_full_name }}</a>
+<details class="organigrama-persona">
+    <summary class="organigrama-persona-nombre">
+        <span>{{ persona.get_full_name }}</span>
         {% if persona.es_admin %}<span class="organigrama-persona-rol">Administración</span>{% endif %}
+    </summary>
+    <div class="organigrama-persona-menu">
+        <a class="organigrama-persona-opcion" href="{% url 'editar_usuario' persona.id %}">Editar</a>
+        {% if request.user.id != persona.id %}
+        <form method="POST" action="{% url 'archivar_usuario' persona.id %}" onsubmit="return confirm('¿Archivar este usuario? Ya no podrá iniciar sesión.');">
+            {% csrf_token %}
+            <button type="submit" class="organigrama-persona-opcion organigrama-archivar">Archivar</button>
+        </form>
+        {% endif %}
     </div>
-    {% if request.user.id != persona.id %}
-    <form class="organigrama-persona-acciones" method="POST" action="{% url 'archivar_usuario' persona.id %}" onsubmit="return confirm('¿Archivar este usuario? Ya no podrá iniciar sesión.');">
-        {% csrf_token %}
-        <button type="submit" class="btn-secundario organigrama-archivar" aria-label="Archivar a {{ persona.get_full_name }}">Archivar</button>
-    </form>
-    {% endif %}
-</div>
+</details>

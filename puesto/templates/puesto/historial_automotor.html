@@ -31,7 +31,7 @@
                     </div>
                 </div>
                 {% if user.es_admin %}
-                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
                 {% endif %}
             </div>
@@ -56,7 +56,7 @@
             </div>
             <div style="display: flex; gap: 12px;">
                 <a href="{% url 'control_automotor' %}" class="btn-secundario">Volver a Control Automotor</a>
-                {% if user.es_admin %}
+                {% if user.puede_descargar_historial %}
                 <a href="{% url 'exportar_historial_automotor_pdf' %}?{{ export_query }}" class="btn-primario">Exportar PDF</a>
                 <a href="{% url 'exportar_historial_automotor_excel' %}?{{ export_query }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
                 {% endif %}
@@ -107,12 +107,11 @@
             <table>
                 <thead>
                     <tr>
+                        <th>Fecha y hora de salida</th>
                         <th>Auto / patente</th>
                         <th>Chofer salida</th>
                         <th>Destino</th>
-                        <th>Puesto de salida</th>
-                        <th>Puesto de devolución</th>
-                        <th>Agente y fecha de salida</th>
+                        <th>Agente de salida</th>
                         <th>Chofer devolución</th>
                         <th>Llave devuelta</th>
                         <th>Agente y fecha de devolución</th>
@@ -121,18 +120,25 @@
                 <tbody>
                     {% for movimiento in page_obj %}
                     <tr>
+                        <td>{{ movimiento.fecha_salida|date:"d/m/Y H:i" }}</td>
                         <td>{{ movimiento.auto.nombre_visible }}<br><small>{{ movimiento.auto.patente|default:"Patente pendiente" }}</small></td>
-                        <td>{{ movimiento.chofer_salida.nombre_completo }}</td>
+                        <td>
+                            {{ movimiento.chofer_salida.nombre_completo }}<br>
+                            <small>Legajo: {{ movimiento.chofer_salida.autorizado.legajo|default:"No registrado" }}</small>
+                        </td>
                         <td>{% if movimiento.destino %}{{ movimiento.destino }}{% else %}Destino libre{% endif %}</td>
-                        <td>{{ movimiento.puesto_entrega.nombre|default:"—" }}</td>
-                        <td>{{ movimiento.puesto_recibe.nombre|default:"—" }}</td>
-                        <td>{{ movimiento.agente_entrega.get_full_name|default:"—" }}<br>{{ movimiento.fecha_salida|date:"d/m/Y H:i" }}</td>
-                        <td>{{ movimiento.chofer_devolucion.nombre_completo|default:"En uso" }}</td>
+                        <td>{{ movimiento.agente_entrega.get_full_name|default:"—" }}</td>
+                        <td>
+                            {{ movimiento.chofer_devolucion.nombre_completo|default:"En uso" }}
+                            {% if movimiento.chofer_devolucion %}
+                            <br><small>Legajo: {{ movimiento.chofer_devolucion.autorizado.legajo|default:"No registrado" }}</small>
+                            {% endif %}
+                        </td>
                         <td>{% if movimiento.fecha_devolucion %}{% if movimiento.llave_devuelta %}Sí{% else %}No{% endif %}{% else %}—{% endif %}</td>
                         <td>{{ movimiento.agente_recibe.get_full_name|default:"—" }}<br>{{ movimiento.fecha_devolucion|date:"d/m/Y H:i"|default:"En uso" }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="9" class="mensaje-vacio">Todavía no hay movimientos registrados.</td></tr>
+                    <tr><td colspan="8" class="mensaje-vacio">Todavía no hay movimientos registrados.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

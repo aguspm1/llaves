@@ -1,23 +1,23 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Gestión de Usuarios | Administración{% endblock %}
+{% block title %}Personal de seguridad | Administración{% endblock %}
 {% block body_class %}{% endblock %}
 {% block content %}
     <main class="contenido-principal container">
         
         <header class="cabecera-pagina">
             <div>
-                <h2>Directorio del Personal (Sistema)</h2>
+                <h2>Personal de seguridad</h2>
                 <p class="subtitulo-pagina">Gestión de agentes, cargos jerárquicos y administradores del sistema.</p>
             </div>
             <div class="acciones-cabecera-pagina">
-                <button class="btn-primario" onclick="abrirModal('modal-usuario')">+ Nuevo Usuario</button>
+                <button class="btn-primario" onclick="abrirModal('modal-usuario')">+ Agregar personal</button>
                 <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
             </div>
         </header>
 
         <section class="tarjeta-form organigrama">
             <h3>Organigrama institucional</h3>
-            <p class="organigrama-ayuda">Seleccione un nombre para editarlo o archívelo desde el organigrama.</p>
+            <p class="organigrama-ayuda">Seleccione un nombre para ver las opciones de edición y archivo.</p>
             <section class="organigrama-administracion organigrama-subdireccion" aria-labelledby="titulo-division-administrativa">
                 <header class="organigrama-administracion-cabecera">
                     <div>
@@ -111,16 +111,16 @@
         <div class="modal-contenido">
             
             <div class="modal-cabecera">
-                <h3>Nuevo Usuario</h3>
+                <h3>Nuevo personal de seguridad</h3>
                 <button class="btn-cerrar-modal" onclick="cerrarModal('modal-usuario')">&times;</button>
             </div>
             
             <div class="modal-cuerpo">
-                <p style="margin-bottom: 8px;">La contraseña inicial será su DNI.</p>
+                <p style="margin-bottom: 8px;">La contraseña de acceso será su DNI.</p>
                 <form method="POST">
                     {% csrf_token %} 
                     <div class="campo-form">
-                        <label>Rol del Usuario:</label> 
+                        <label>Rol del personal:</label>
                         {{ form.rol }}
                     </div>
                     <div class="campo-form">
@@ -159,7 +159,7 @@
                         {{ form.turno }} <span class="error">{{ form.turno.errors }}</span>
                     </div>
                     
-                    <button type="submit" class="btn-primario" style="width: 100%; margin-top: 16px;">Guardar Usuario</button>
+                    <button type="submit" class="btn-primario" style="width: 100%; margin-top: 16px;">Guardar personal</button>
                 </form>
             </div>
 

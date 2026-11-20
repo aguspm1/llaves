@@ -189,35 +189,71 @@
                 </div>
             </section>
 
-            <section class="seccion-configuracion" style="margin-top: 20px;">
-                <div class="cabecera-tabla-acciones">
-                    <h3>Choferes habilitados</h3>
-                    <span>{{ conductores|length }} personas</span>
-                </div>
-                <div class="contenedor-tabla">
-                    <table>
-                        <thead>
-                            <tr><th>Nombre</th><th>Vínculo / oficina</th><th>Destino</th><th>Acciones</th></tr>
-                        </thead>
-                        <tbody>
-                            {% for persona in conductores %}
-                            <tr>
-                                <td>{{ persona.nombre_completo }}</td>
-                                <td>{{ persona.get_tipo_display }}{% if persona.oficina %} — {{ persona.oficina.nombre }}{% endif %}</td>
-                                <td>{% if persona.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</td>
-                                <td>
-                                    <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
-                                    <form method="post" action="{% url 'archivar_autorizado' persona.id %}" style="display: inline;">
-                                        {% csrf_token %}
-                                        <button type="submit" class="link-peligro">Archivar</button>
-                                    </form>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr><td colspan="4" class="mensaje-vacio">Todavía no hay personas habilitadas como choferes.</td></tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
+                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+                    <span class="toggle-icon">▾</span>
+                    <div>
+                        <h4 style="color: #475569;">Control Automotor</h4>
+                        <p style="margin: 0;">{{ autos|length }} autos · {{ conductores|length }} choferes habilitados</p>
+                    </div>
+                </button>
+                <div class="contenido-edificio">
+                    <div class="subseccion-edificio" style="padding-top: 16px;">
+                        <h5>Autos</h5>
+                        <div class="contenedor-tabla">
+                            <table>
+                                <thead>
+                                    <tr><th>Auto</th><th>Patente</th><th>Acciones</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for auto in autos %}
+                                    <tr>
+                                        <td>{{ auto.nombre_visible }}</td>
+                                        <td>{{ auto.patente|default:"Patente pendiente" }}</td>
+                                        <td>
+                                            <a href="{% url 'editar_auto_configuracion' auto.id %}" class="link-accion">Editar</a>
+                                            <form method="post" style="display: inline;" onsubmit="return confirm('¿Eliminar este auto? Si tiene historial, se archivará para conservar los registros. No se puede eliminar si está en uso.');">
+                                                {% csrf_token %}
+                                                <button type="submit" name="eliminar_auto" value="{{ auto.id }}" class="link-peligro">Eliminar</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% empty %}
+                                    <tr><td colspan="3" class="mensaje-vacio">No hay autos cargados.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="subseccion-edificio">
+                        <h5>Choferes habilitados</h5>
+                        <div class="bloque-card" style="background: white;">
+                            {% if conductores %}
+                            <ul>
+                                {% for persona in conductores %}
+                                <li>
+                                    <div>
+                                        <strong>{{ persona.nombre_completo }}</strong>
+                                        <span class="configuracion-chofer-legajo">Legajo: {{ persona.legajo|default:"No registrado" }}</span>
+                                        <span>{{ persona.get_tipo_display }}{% if persona.oficina %} — {{ persona.oficina.nombre }}{% endif %}</span>
+                                        <span>{% if persona.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</span>
+                                    </div>
+                                    <div style="display: flex; gap: 12px;">
+                                        <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                        <form method="post" action="{% url 'archivar_autorizado' persona.id %}" onsubmit="return confirm('¿Archivar este chofer?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="link-peligro">Archivar</button>
+                                        </form>
+                                    </div>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <p class="mensaje-vacio">Todavía no hay personas habilitadas como choferes.</p>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -235,7 +271,7 @@
                 <form method="POST">
                     {% csrf_token %} 
                     {% for field in form_autorizado %}
-                        <div class="campo-form" id="campo-auth-{{ field.name }}">
+                        <div class="campo-form" id="campo-auth-{{ field.name }}"{% if field.name == 'dni' or field.name == 'legajo' %} hidden{% endif %}>
                             {{ field.label_tag }} {{ field }} {{ field.errors }}
                         </div>
                     {% endfor %}
@@ -397,20 +433,17 @@
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
             const destinoLibre = document.querySelector('#modal-autorizado #campo-auth-destino_libre');
 
+            if (!selectTipo || !campoLegajo || !campoDni) return;
+
             if (esChofer && destinoLibre) {
                 destinoLibre.style.display = esChofer.checked ? 'block' : 'none';
                 if (!esChofer.checked) {
                     document.querySelector('#modal-autorizado #id_destino_libre').checked = false;
                 }
             }
-            
-            if(selectTipo.value === 'PERSONAL' || selectTipo.value === 'MAESTRANZA') {
-                campoLegajo.style.display = 'block';
-                campoDni.style.display = 'none';
-            } else if (selectTipo.value === 'EXTERNO') {
-                campoLegajo.style.display = 'none';
-                campoDni.style.display = 'block';
-            }
+
+            campoLegajo.hidden = !['PERSONAL', 'MAESTRANZA'].includes(selectTipo.value);
+            campoDni.hidden = selectTipo.value !== 'EXTERNO';
         }
 
         document.addEventListener('DOMContentLoaded', () => {

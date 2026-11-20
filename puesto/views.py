@@ -46,6 +46,10 @@ def es_administrador(user):
     return user.is_authenticated and user.es_admin
 
 
+def puede_descargar_historial(usuario):
+    return usuario.is_authenticated and usuario.puede_descargar_historial
+
+
 def tiene_acceso_control_automotor(usuario, puesto=None):
     return modulo_habilitado(usuario, puesto, 'modulo_automotor')
 
@@ -66,6 +70,25 @@ def puede_operar_modulo(usuario, puesto, nombre_modulo):
     return usuario.es_admin or (
         puesto is not None and getattr(puesto, nombre_modulo)
     )
+
+
+def eliminar_auto_o_archivar(auto):
+    if RegistroAutomotor.objects.filter(
+        auto=auto, fecha_devolucion__isnull=True
+    ).exists():
+        return (
+            False,
+            'No se puede eliminar un auto que todavía tiene una salida activa.',
+        )
+    if RegistroAutomotor.objects.filter(auto=auto).exists():
+        auto.activo = False
+        auto.save(update_fields=['activo'])
+        return (
+            True,
+            f'{auto.nombre_visible} fue archivado para conservar su historial.',
+        )
+    auto.delete()
+    return True, 'Auto eliminado correctamente.'
 
 
 def puesto_de_sesion(request):
@@ -163,7 +186,8 @@ def filtrar_registros_bicicletero(request):
 
 def filtrar_registros_automotor(request):
     registros = RegistroAutomotor.objects.select_related(
-        'auto', 'chofer_salida', 'chofer_devolucion',
+        'auto', 'chofer_salida__autorizado',
+        'chofer_devolucion__autorizado',
         'agente_entrega', 'agente_recibe', 'puesto_entrega', 'puesto_recibe',
     ).order_by('-fecha_salida')
 
@@ -366,7 +390,10 @@ def editar_usuario(request, id):
         form = RegistroUsuarioForm(request.POST, instance=registro)
         if form.is_valid():
             form.save()
-            messages.success(request, 'Usuario actualizado correctamente.')
+            messages.success(
+                request,
+                'Usuario actualizado. La contraseña de acceso es el DNI actual.',
+            )
             return redirect('registrar_usuario')
     else:
         # Lógica para adivinar el rol previo:
@@ -382,7 +409,7 @@ def editar_usuario(request, id):
     return render(request, 'puesto/editar_generico.html', {
         'form': form, 
         'titulo': 'Editar Usuario', 
-        'url_volver': 'registrar_usuario'
+        'url_volver': 'registrar_usuario',
     })
 
 @user_passes_test(es_administrador, login_url='/')
@@ -474,9 +501,53 @@ def dashboard_guardia(request):
             if llaves_habilitado else Llave.objects.none()
         )
 
+    vista_global_tablero = (
+        puesto is None and (usuario.es_admin or usuario.es_jefatura_operativa)
+    )
+    tablero_por_edificio = []
+    if vista_global_tablero and llaves_habilitado:
+        grupos_por_edificio = {}
+
+        def grupo_para_edificio(edificio):
+            if edificio.pk not in grupos_por_edificio:
+                grupos_por_edificio[edificio.pk] = {
+                    'edificio': edificio,
+                    'puestos': [],
+                    'disponibles': [],
+                    'en_uso': [],
+                }
+            return grupos_por_edificio[edificio.pk]
+
+        puestos_con_llaves = PuestoSeguridad.objects.filter(
+            modulo_llaves=True
+        ).select_related('edificio').order_by('edificio__nombre', 'nombre')
+        for puesto_con_llaves in puestos_con_llaves:
+            grupo_para_edificio(puesto_con_llaves.edificio)[
+                'puestos'
+            ].append(puesto_con_llaves)
+
+        llaves_globales = llaves.select_related(
+            'oficina__edificio'
+        ).order_by(
+            'oficina__edificio__nombre', 'oficina__nombre', 'codigo_nfc'
+        )
+        for llave in llaves_globales:
+            grupo = grupo_para_edificio(llave.oficina.edificio)
+            estado = (
+                'disponibles' if llave.estado == 'Disponible' else 'en_uso'
+            )
+            grupo[estado].append(llave)
+
+        tablero_por_edificio = sorted(
+            grupos_por_edificio.values(),
+            key=lambda grupo: grupo['edificio'].nombre.casefold(),
+        )
+
     contexto = {
         'disponibles': llaves.filter(estado='Disponible').order_by('oficina__nombre'),
         'en_uso': llaves.filter(estado='En Uso'),
+        'vista_global_tablero': vista_global_tablero,
+        'tablero_por_edificio': tablero_por_edificio,
         'puesto_actual': nombre_puesto_actual(usuario, puesto),
         'operaciones_habilitadas': puede_operar_modulo(
             usuario, puesto, 'modulo_llaves'
@@ -678,7 +749,7 @@ def historial_automotor(request):
     })
 
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_bicicletero_pdf(request):
     registros, _ = filtrar_registros_bicicletero(request)
     return generar_reporte_pdf(
@@ -688,7 +759,7 @@ def exportar_historial_bicicletero_pdf(request):
     )
 
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_bicicletero_excel(request):
     registros, _ = filtrar_registros_bicicletero(request)
     filas = [
@@ -700,7 +771,7 @@ def exportar_historial_bicicletero_excel(request):
             registro.sector_entrega or '-',
             registro.puesto_entrega.nombre if registro.puesto_entrega else '-',
             registro.agente_entrega.get_full_name() if registro.agente_entrega else '-',
-            registro.fecha_entrega.strftime('%d/%m/%Y %H:%M'),
+            timezone.localtime(registro.fecha_entrega).strftime('%d/%m/%Y %H:%M'),
             f'{registro.nombre_devolucion} {registro.apellido_devolucion}'.strip() or '-',
             registro.dni_devolucion or '-',
             (
@@ -711,7 +782,7 @@ def exportar_historial_bicicletero_excel(request):
             registro.sector_devolucion or '-',
             registro.puesto_recibe.nombre if registro.puesto_recibe else '-',
             registro.agente_recibe.get_full_name() if registro.agente_recibe else '-',
-            registro.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else '-',
+            timezone.localtime(registro.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else '-',
         ]
         for registro in registros
     ]
@@ -729,7 +800,7 @@ def exportar_historial_bicicletero_excel(request):
     )
 
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_automotor_pdf(request):
     registros, _ = filtrar_registros_automotor(request)
     return generar_reporte_pdf(
@@ -739,27 +810,40 @@ def exportar_historial_automotor_pdf(request):
     )
 
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_automotor_excel(request):
     registros, _ = filtrar_registros_automotor(request)
     filas = [
         [
+            timezone.localtime(registro.fecha_salida).strftime('%d/%m/%Y %H:%M'),
             registro.auto.nombre_visible,
             registro.auto.patente or 'Patente pendiente',
             registro.chofer_salida.nombre_completo,
+            (
+                registro.chofer_salida.autorizado.legajo
+                if registro.chofer_salida.autorizado
+                and registro.chofer_salida.autorizado.legajo
+                else 'No registrado'
+            ),
             registro.destino or 'Destino libre',
-            registro.puesto_entrega.nombre if registro.puesto_entrega else '-',
-            registro.puesto_recibe.nombre if registro.puesto_recibe else '-',
             registro.agente_entrega.get_full_name() if registro.agente_entrega else '-',
-            registro.fecha_salida.strftime('%d/%m/%Y %H:%M'),
             registro.chofer_devolucion.nombre_completo if registro.chofer_devolucion else 'En uso',
+            (
+                registro.chofer_devolucion.autorizado.legajo
+                if registro.chofer_devolucion
+                and registro.chofer_devolucion.autorizado
+                and registro.chofer_devolucion.autorizado.legajo
+                else 'No registrado'
+                if registro.chofer_devolucion
+                else '—'
+            ),
             (
                 'Sí' if registro.llave_devuelta is True
                 else 'No' if registro.llave_devuelta is False
                 else '-'
             ),
             registro.agente_recibe.get_full_name() if registro.agente_recibe else '-',
-            registro.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else 'En uso',
+            timezone.localtime(registro.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else 'En uso',
         ]
         for registro in registros
     ]
@@ -767,10 +851,10 @@ def exportar_historial_automotor_excel(request):
         'historial_automotor.xlsx',
         'Historial Automotor',
         [
-            'Auto', 'Patente', 'Chofer salida', 'Destino', 'Puesto salida',
-            'Puesto devolución', 'Agente entrega', 'Fecha salida',
-            'Chofer devolución', 'Llave devuelta', 'Agente recibe',
-            'Fecha devolución',
+            'Fecha salida', 'Auto', 'Patente', 'Chofer salida',
+            'Legajo chofer salida', 'Destino', 'Agente entrega',
+            'Chofer devolución', 'Legajo chofer devolución',
+            'Llave devuelta', 'Agente recibe', 'Fecha devolución',
         ],
         filas,
     )
@@ -841,24 +925,11 @@ def control_automotor(request):
             modal_auto_edicion_abierto = True
         elif accion == 'eliminar_auto':
             auto = get_object_or_404(Auto, pk=request.POST.get('auto_id'), activo=True)
-            if RegistroAutomotor.objects.filter(
-                auto=auto, fecha_devolucion__isnull=True
-            ).exists():
-                messages.error(
-                    request,
-                    'No se puede eliminar un auto que todavía tiene una salida activa.',
-                )
-                return redirect('control_automotor')
-            if RegistroAutomotor.objects.filter(auto=auto).exists():
-                auto.activo = False
-                auto.save(update_fields=['activo'])
-                messages.success(
-                    request,
-                    f'{auto.nombre_visible} fue archivado para conservar su historial.',
-                )
+            eliminado, mensaje = eliminar_auto_o_archivar(auto)
+            if eliminado:
+                messages.success(request, mensaje)
             else:
-                auto.delete()
-                messages.success(request, 'Auto eliminado correctamente.')
+                messages.error(request, mensaje)
             return redirect('control_automotor')
         elif accion == 'restaurar_auto':
             auto = get_object_or_404(Auto, pk=request.POST.get('auto_id'), activo=False)
@@ -1254,7 +1325,7 @@ def historial(request):
     }
     return render(request, 'puesto/historial.html', contexto)
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_pdf(request):
     # 1. Base de la consulta optimizada
     movimientos = RegistroMovimiento.objects.select_related(
@@ -1353,6 +1424,16 @@ def configuracion_sistema(request):
                 form_autorizado.save()
                 messages.success(request, 'Autorizado registrado correctamente.')
                 return redirect('configuracion_sistema')
+        elif 'eliminar_auto' in request.POST:
+            auto = get_object_or_404(
+                Auto, pk=request.POST.get('eliminar_auto'), activo=True
+            )
+            eliminado, mensaje = eliminar_auto_o_archivar(auto)
+            if eliminado:
+                messages.success(request, mensaje)
+            else:
+                messages.error(request, mensaje)
+            return redirect('configuracion_sistema')
 
     oficinas_con_personal = Oficina.objects.prefetch_related(
         Prefetch(
@@ -1381,6 +1462,7 @@ def configuracion_sistema(request):
         ).order_by('nombre'),
         'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
         'maestranzas': Autorizado.objects.filter(tipo='MAESTRANZA', activo=True).order_by('nombre_completo'),
+        'autos': Auto.objects.filter(activo=True).order_by('numero'),
     }
     return render(request, 'puesto/configuracion.html', contexto)
 
@@ -1470,6 +1552,24 @@ def editar_llave(request, id):
     })
 
 @user_passes_test(es_administrador, login_url='/')
+def editar_auto_configuracion(request, id):
+    auto = get_object_or_404(Auto, id=id, activo=True)
+    if request.method == 'POST':
+        form = AutoAutomotorForm(request.POST, instance=auto)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Auto actualizado correctamente.')
+            return redirect('configuracion_sistema')
+    else:
+        form = AutoAutomotorForm(instance=auto)
+
+    return render(request, 'puesto/editar_generico.html', {
+        'form': form,
+        'titulo': 'Editar Auto',
+        'url_volver': 'configuracion_sistema',
+    })
+
+@user_passes_test(es_administrador, login_url='/')
 def eliminar_autorizado(request, id):
     if request.method != 'POST':
         return HttpResponseNotAllowed(['POST'])
@@ -1522,7 +1622,7 @@ def eliminar_llave(request, id):
     messages.success(request, 'Llave eliminada correctamente.')
     return redirect('configuracion_sistema')
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_csv(request):
     movimientos = RegistroMovimiento.objects.select_related(
         'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe',
@@ -1553,8 +1653,8 @@ def exportar_historial_csv(request):
     ])
 
     for mov in movimientos:
-        f_ret = mov.fecha_retiro.strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
-        f_dev = mov.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
+        f_ret = timezone.localtime(mov.fecha_retiro).strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
+        f_dev = timezone.localtime(mov.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
         
         leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
         
@@ -1578,7 +1678,7 @@ def exportar_historial_csv(request):
 
     return response
 
-@user_passes_test(es_administrador, login_url='/')
+@user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_excel(request):
     # 1. Consulta base y filtros (Igual que antes)
     movimientos = RegistroMovimiento.objects.select_related(
@@ -1623,8 +1723,8 @@ def exportar_historial_excel(request):
 
     # 5. Escribir los datos fila por fila
     for mov in movimientos:
-        f_ret = mov.fecha_retiro.strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
-        f_dev = mov.fecha_devolucion.strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
+        f_ret = timezone.localtime(mov.fecha_retiro).strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
+        f_dev = timezone.localtime(mov.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
         leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
         
         if mov.autorizado_devolucion:

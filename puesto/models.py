@@ -94,6 +94,12 @@ class Usuario(AbstractUser):
         return self.es_admin or self.es_jefatura_operativa
 
     @property
+    def puede_descargar_historial(self):
+        return self.es_admin or self.nivel_jerarquico in [
+            'SUBDIRECTOR', 'JEFE_DEPARTAMENTO',
+        ]
+
+    @property
     def puede_operar_automotor_globalmente(self):
         return self.es_admin or self.nivel_jerarquico in [
             'SUBDIRECTOR', 'JEFE_DEPARTAMENTO', 'JEFE_DIVISION',

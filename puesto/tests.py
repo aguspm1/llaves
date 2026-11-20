@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timezone as datetime_timezone
 from io import BytesIO
 from unittest.mock import patch
 
@@ -161,6 +162,119 @@ class ApiNfcTests(TestCase):
             str(Usuario.objects.get(dni='87654321').pk),
         )
 
+    def test_editing_user_always_sets_password_to_current_dni(self):
+        admin = Usuario.objects.create_user(
+            dni='edit-agent-login-admin',
+            first_name='Admin',
+            last_name='Login',
+            password='edit-agent-login-admin',
+            es_admin=True,
+            is_staff=True,
+        )
+        agente = Usuario.objects.create_user(
+            dni='11111111',
+            first_name='Agente',
+            last_name='Inicial',
+            password='11111111',
+            legajo='L111',
+            turno='MANANA',
+            nivel_jerarquico='AGENTE',
+            departamento='SEGURIDAD',
+            division='SEGURIDAD_MANANA',
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post(
+            reverse('editar_usuario', args=[agente.id]),
+            {
+                'rol': 'AGENTE',
+                'dni': '22222222',
+                'first_name': 'Agente',
+                'last_name': 'Actualizado',
+                'legajo': 'L222',
+                'turno': 'MANANA',
+                'nivel_jerarquico': 'AGENTE',
+                'departamento': 'SEGURIDAD',
+                'division': 'SEGURIDAD_MANANA',
+            },
+        )
+
+        self.assertRedirects(response, reverse('registrar_usuario'))
+        agente.refresh_from_db()
+        self.assertEqual(agente.dni, '22222222')
+        self.assertTrue(agente.check_password('22222222'))
+        self.client.logout()
+        login = self.client.post(reverse('login'), {
+            'username': '22222222',
+            'password': '22222222',
+        })
+        self.assertEqual(login.status_code, 302)
+        self.assertEqual(
+            self.client.session['_auth_user_id'],
+            str(agente.pk),
+        )
+        self.client.force_login(admin)
+
+        usuario_con_password_propio = Usuario.objects.create_user(
+            dni='44444444',
+            first_name='Agente',
+            last_name='Clave propia',
+            password='clave-propia',
+            legajo='L444',
+            turno='MANANA',
+            nivel_jerarquico='AGENTE',
+            departamento='SEGURIDAD',
+            division='SEGURIDAD_MANANA',
+        )
+        response = self.client.post(
+            reverse('editar_usuario', args=[usuario_con_password_propio.id]),
+            {
+                'rol': 'AGENTE',
+                'dni': '55555555',
+                'first_name': 'Agente',
+                'last_name': 'Clave propia',
+                'legajo': 'L555',
+                'turno': 'MANANA',
+                'nivel_jerarquico': 'AGENTE',
+                'departamento': 'SEGURIDAD',
+                'division': 'SEGURIDAD_MANANA',
+            },
+        )
+        self.assertRedirects(response, reverse('registrar_usuario'))
+        usuario_con_password_propio.refresh_from_db()
+        self.assertTrue(usuario_con_password_propio.check_password('55555555'))
+        self.assertFalse(usuario_con_password_propio.check_password('clave-propia'))
+
+        usuario_con_password_anterior = Usuario.objects.create_user(
+            dni='33333333',
+            first_name='Agente',
+            last_name='Pendiente',
+            password='password-anterior',
+            legajo='L333',
+            turno='MANANA',
+            nivel_jerarquico='AGENTE',
+            departamento='SEGURIDAD',
+            division='SEGURIDAD_MANANA',
+        )
+        response = self.client.post(
+            reverse('editar_usuario', args=[usuario_con_password_anterior.id]),
+            {
+                'rol': 'AGENTE',
+                'dni': '33333333',
+                'first_name': 'Agente',
+                'last_name': 'Pendiente',
+                'legajo': 'L333',
+                'turno': 'MANANA',
+                'nivel_jerarquico': 'AGENTE',
+                'departamento': 'SEGURIDAD',
+                'division': 'SEGURIDAD_MANANA',
+            },
+        )
+
+        self.assertRedirects(response, reverse('registrar_usuario'))
+        usuario_con_password_anterior.refresh_from_db()
+        self.assertTrue(usuario_con_password_anterior.check_password('33333333'))
+
     def test_user_registration_form_exposes_hierarchy_choices(self):
         admin = Usuario.objects.create_user(
             dni='hierarchy-form-admin',
@@ -310,8 +424,18 @@ class ApiNfcTests(TestCase):
 
         organigrama = response.context['organigrama']
         self.assertContains(response, 'Organigrama institucional')
+        self.assertContains(response, '<details class="organigrama-persona">')
+        self.assertContains(
+            response, '<summary class="organigrama-persona-nombre">'
+        )
+        self.assertContains(response, '<div class="organigrama-persona-menu">')
+        self.assertContains(
+            response,
+            'Seleccione un nombre para ver las opciones de edición y archivo.',
+        )
         self.assertContains(response, 'División Administrativa')
-        self.assertContains(response, '+ Nuevo Usuario')
+        self.assertContains(response, 'Personal de seguridad')
+        self.assertContains(response, '+ Agregar personal')
         self.assertContains(response, 'Subdirección')
         self.assertContains(response, subdirectora.get_full_name())
         self.assertContains(response, jefa_seguridad.get_full_name())
@@ -460,6 +584,32 @@ class ApiNfcTests(TestCase):
 
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data['oficina'], oficina)
+        self.assertIsNone(form.cleaned_data['dni'])
+
+        contratado_sin_dni = AutorizadoForm(data={
+            'nombre_completo': 'Chofer Contratado',
+            'tipo': 'EXTERNO',
+            'oficina': oficina.id,
+            'legajo': 'IGNORAR-001',
+            'dni': '',
+            'es_chofer': 'on',
+            'destino_libre': '',
+        })
+        self.assertFalse(contratado_sin_dni.is_valid())
+        self.assertIn('dni', contratado_sin_dni.errors)
+        self.assertIsNone(contratado_sin_dni.cleaned_data['legajo'])
+
+        contratado = AutorizadoForm(data={
+            'nombre_completo': 'Chofer Contratado',
+            'tipo': 'EXTERNO',
+            'oficina': oficina.id,
+            'legajo': 'IGNORAR-002',
+            'dni': '30123456',
+            'es_chofer': 'on',
+            'destino_libre': '',
+        })
+        self.assertTrue(contratado.is_valid(), contratado.errors)
+        self.assertIsNone(contratado.cleaned_data['legajo'])
 
 
 class SubdireccionGlobalTests(TestCase):
@@ -501,15 +651,37 @@ class SubdireccionGlobalTests(TestCase):
         self.client.force_login(self.subdirectora)
 
     def test_subdirectora_has_global_views_without_admin_access_or_post(self):
+        PuestoSeguridad.objects.create(
+            nombre='Puesto Norte Anexo',
+            edificio=self.oficina_norte.edificio,
+            modulo_llaves=True,
+        )
         dashboard = self.client.get(reverse('dashboard'))
 
         self.assertEqual(dashboard.status_code, 200)
         self.assertContains(dashboard, 'Vista Global (Subdirección)')
+        self.assertContains(
+            dashboard, 'Tablero compartido por los puestos de este edificio.'
+        )
         self.assertContains(dashboard, 'Oficina Norte Global')
         self.assertContains(dashboard, 'Oficina Sur Global')
         self.assertContains(dashboard, 'Ver puesto')
         self.assertContains(dashboard, 'Puesto Norte Global')
         self.assertContains(dashboard, 'aria-controls="submenu-puestos"')
+        grupos = dashboard.context['tablero_por_edificio']
+        self.assertEqual(len(grupos), 2)
+        grupo_norte = next(
+            grupo for grupo in grupos
+            if grupo['edificio'] == self.oficina_norte.edificio
+        )
+        self.assertEqual(
+            [puesto.nombre for puesto in grupo_norte['puestos']],
+            ['Puesto Norte Anexo', 'Puesto Norte Global'],
+        )
+        self.assertEqual(
+            [llave.codigo_nfc for llave in grupo_norte['disponibles']],
+            ['NFC-NORTE-GLOBAL'],
+        )
         self.assertNotContains(dashboard, 'input-nfc')
         self.assertContains(
             self.client.get(reverse('bicicletero')),
@@ -518,7 +690,7 @@ class SubdireccionGlobalTests(TestCase):
         self.assertNotContains(
             self.client.get(reverse('bicicletero')), 'data-asignar-espacio'
         )
-        self.assertNotContains(dashboard, 'Nuevo Usuario')
+        self.assertNotContains(dashboard, 'Personal de seguridad')
         self.assertNotContains(dashboard, 'Configuración')
         autorizado_norte = Autorizado.objects.create(
             nombre_completo='Usuario Historial Norte',
@@ -546,6 +718,13 @@ class SubdireccionGlobalTests(TestCase):
         self.assertContains(historial, 'Usuario Historial Norte')
         self.assertContains(historial, 'Usuario Historial Sur')
         self.assertContains(historial, 'Puesto de retiro')
+        encabezados = historial.content.decode().split('<thead>', 1)[1].split(
+            '</thead>', 1
+        )[0]
+        self.assertEqual(
+            encabezados.index('<th>Fecha/Hora de entrega</th>'),
+            encabezados.index('<th>'),
+        )
         self.assertRedirects(
             self.client.get(reverse('seleccionar_puesto')),
             reverse('dashboard'),
@@ -556,6 +735,55 @@ class SubdireccionGlobalTests(TestCase):
         )
         self.assertEqual(
             self.client.get(reverse('registrar_usuario')).status_code, 302
+        )
+
+    def test_subdirector_and_department_head_can_download_histories(self):
+        jefa_departamento = Usuario.objects.create_user(
+            dni='jefa-descargas',
+            first_name='Jefa',
+            last_name='Departamento',
+            password='jefa-descargas',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        jefa_division = Usuario.objects.create_user(
+            dni='jefa-division-sin-descargas',
+            first_name='Jefa',
+            last_name='Division',
+            password='jefa-division-sin-descargas',
+            nivel_jerarquico='JEFE_DIVISION',
+            departamento='SEGURIDAD',
+            division='SEGURIDAD_MANANA',
+        )
+        history_pages = [
+            ('historial', 'Exportar PDF'),
+            ('historial_bicicletero', 'Exportar PDF'),
+            ('historial_automotor', 'Exportar PDF'),
+        ]
+        export_views = [
+            'exportar_pdf',
+            'exportar_excel',
+            'exportar_historial_bicicletero_pdf',
+            'exportar_historial_bicicletero_excel',
+            'exportar_historial_automotor_pdf',
+            'exportar_historial_automotor_excel',
+        ]
+
+        for usuario in (self.subdirectora, jefa_departamento):
+            self.client.force_login(usuario)
+            for history_page, download_label in history_pages:
+                self.assertContains(
+                    self.client.get(reverse(history_page)),
+                    download_label,
+                )
+            for export_view in export_views:
+                response = self.client.get(reverse(export_view))
+                self.assertEqual(response.status_code, 200, export_view)
+
+        self.client.force_login(jefa_division)
+        self.assertEqual(
+            self.client.get(reverse('exportar_historial_automotor_excel')).status_code,
+            302,
         )
 
     def test_subdirectora_must_select_a_post_to_operate_keys(self):
@@ -1154,13 +1382,27 @@ class ControlAutomotorTests(TestCase):
         )
 
     def test_automotor_movements_are_only_shown_in_history(self):
-        chofer = Chofer.objects.create(nombre_completo='Chofer de historial')
-        RegistroAutomotor.objects.create(
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Chofer de historial',
+            tipo='MAESTRANZA',
+            legajo='CH-001',
+            es_chofer=True,
+        )
+        chofer = Chofer.objects.create(
+            autorizado=autorizado,
+            nombre_completo='Chofer de historial',
+        )
+        registro = RegistroAutomotor.objects.create(
             auto=Auto.objects.get(numero=1),
             chofer_salida=chofer,
             destino='Archivo Central',
             agente_entrega=self.user,
             puesto_entrega=self.puesto,
+        )
+        RegistroAutomotor.objects.filter(pk=registro.pk).update(
+            fecha_salida=datetime(
+                2025, 1, 15, 12, 0, tzinfo=datetime_timezone.utc
+            )
         )
 
         control = self.client.get(reverse('control_automotor'))
@@ -1171,6 +1413,17 @@ class ControlAutomotorTests(TestCase):
         self.assertContains(control, reverse('historial_automotor'))
         self.assertContains(historial, 'Archivo Central')
         self.assertContains(historial, 'Chofer de historial')
+        self.assertContains(historial, 'Legajo: CH-001')
+        self.assertContains(historial, '15/01/2025 09:00')
+        self.assertNotContains(historial, 'Puesto de salida')
+        self.assertNotContains(historial, 'Puesto de devolución')
+        encabezados = historial.content.decode().split('<thead>', 1)[1].split(
+            '</thead>', 1
+        )[0]
+        self.assertEqual(
+            encabezados.index('<th>Fecha y hora de salida</th>'),
+            encabezados.index('<th>'),
+        )
 
     def test_admin_can_download_filtered_automotor_history_as_pdf_and_excel(self):
         admin = Usuario.objects.create_user(
@@ -1181,12 +1434,26 @@ class ControlAutomotorTests(TestCase):
             es_admin=True,
             is_staff=True,
         )
-        chofer = Chofer.objects.create(nombre_completo='Chofer Exportación')
-        RegistroAutomotor.objects.create(
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Chofer Exportación',
+            tipo='MAESTRANZA',
+            legajo='CH-EXPORT',
+            es_chofer=True,
+        )
+        chofer = Chofer.objects.create(
+            autorizado=autorizado,
+            nombre_completo='Chofer Exportación',
+        )
+        registro_incluido = RegistroAutomotor.objects.create(
             auto=Auto.objects.get(numero=1),
             chofer_salida=chofer,
             destino='Destino incluido',
             agente_entrega=admin,
+        )
+        RegistroAutomotor.objects.filter(pk=registro_incluido.pk).update(
+            fecha_salida=datetime(
+                2025, 1, 15, 12, 0, tzinfo=datetime_timezone.utc
+            )
         )
         RegistroAutomotor.objects.create(
             auto=Auto.objects.get(numero=2),
@@ -1214,7 +1481,13 @@ class ControlAutomotorTests(TestCase):
         sheet = load_workbook(BytesIO(excel.content), read_only=True).active
         rows = list(sheet.values)
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1][3], 'Destino incluido')
+        self.assertEqual(rows[0][0], 'Fecha salida')
+        self.assertEqual(rows[0][4], 'Legajo chofer salida')
+        self.assertEqual(rows[1][4], 'CH-EXPORT')
+        self.assertEqual(rows[1][0], '15/01/2025 09:00')
+        self.assertNotIn('Puesto salida', rows[0])
+        self.assertNotIn('Puesto devolución', rows[0])
+        self.assertEqual(rows[1][5], 'Destino incluido')
 
 
 class ConfiguracionPersonalTests(TestCase):
@@ -1232,6 +1505,12 @@ class ConfiguracionPersonalTests(TestCase):
             nombre='Oficina Configuracion', edificio=self.edificio
         )
         self.client.force_login(self.admin)
+
+    def test_personnel_modal_hides_dni_and_legajo_until_type_is_selected(self):
+        response = self.client.get(reverse('configuracion_sistema'))
+
+        self.assertContains(response, 'id="campo-auth-dni" hidden')
+        self.assertContains(response, 'id="campo-auth-legajo" hidden')
 
     def test_new_post_starts_without_modules_and_can_be_configured(self):
         response = self.client.post(reverse('configuracion_sistema'), {
@@ -1262,6 +1541,90 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertTrue(puesto.modulo_bicicletero)
         self.assertTrue(puesto.modulo_automotor)
 
+    def test_admin_can_edit_auto_from_configuration(self):
+        ultimo_numero = (
+            Auto.objects.order_by('-numero').values_list(
+                'numero', flat=True
+            ).first()
+            or 0
+        )
+        auto = Auto.objects.create(
+            numero=ultimo_numero + 1,
+            marca='Fiat',
+            modelo='Cronos',
+            patente='AB123CD',
+        )
+
+        response = self.client.get(reverse('configuracion_sistema'))
+
+        self.assertContains(response, 'Fiat Cronos')
+        self.assertContains(
+            response,
+            reverse('editar_auto_configuracion', args=[auto.id]),
+        )
+
+        response = self.client.post(
+            reverse('editar_auto_configuracion', args=[auto.id]),
+            {
+                'marca': 'Toyota',
+                'modelo': 'Corolla',
+                'patente': 'AC456EF',
+            },
+        )
+
+        self.assertRedirects(response, reverse('configuracion_sistema'))
+        auto.refresh_from_db()
+        self.assertEqual(auto.marca, 'Toyota')
+        self.assertEqual(auto.modelo, 'Corolla')
+        self.assertEqual(auto.patente, 'AC456EF')
+
+    def test_auto_removal_from_configuration_preserves_history(self):
+        def crear_auto(marca):
+            numero = (
+                Auto.objects.order_by('-numero').values_list(
+                    'numero', flat=True
+                ).first()
+                or 0
+            ) + 1
+            return Auto.objects.create(numero=numero, marca=marca)
+
+        auto_sin_historial = crear_auto('Temporal')
+        response = self.client.post(
+            reverse('configuracion_sistema'),
+            {'eliminar_auto': auto_sin_historial.id},
+        )
+        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertFalse(Auto.objects.filter(pk=auto_sin_historial.pk).exists())
+
+        auto_con_historial = crear_auto('Histórico')
+        chofer = Chofer.objects.create(nombre_completo='Chofer Histórico')
+        registro = RegistroAutomotor.objects.create(
+            auto=auto_con_historial,
+            chofer_salida=chofer,
+            fecha_devolucion=timezone.now(),
+        )
+        response = self.client.post(
+            reverse('configuracion_sistema'),
+            {'eliminar_auto': auto_con_historial.id},
+        )
+        self.assertRedirects(response, reverse('configuracion_sistema'))
+        auto_con_historial.refresh_from_db()
+        self.assertFalse(auto_con_historial.activo)
+        self.assertTrue(RegistroAutomotor.objects.filter(pk=registro.pk).exists())
+
+        auto_en_uso = crear_auto('En uso')
+        RegistroAutomotor.objects.create(
+            auto=auto_en_uso,
+            chofer_salida=chofer,
+        )
+        response = self.client.post(
+            reverse('configuracion_sistema'),
+            {'eliminar_auto': auto_en_uso.id},
+        )
+        self.assertRedirects(response, reverse('configuracion_sistema'))
+        auto_en_uso.refresh_from_db()
+        self.assertTrue(auto_en_uso.activo)
+
     def test_driver_creation_appears_in_configuration_list(self):
         response = self.client.post(reverse('configuracion_sistema'), {
             'crear_autorizado': '',
@@ -1278,6 +1641,7 @@ class ConfiguracionPersonalTests(TestCase):
         response = self.client.get(reverse('configuracion_sistema'))
 
         self.assertContains(response, 'Chofer Configuracion')
+        self.assertContains(response, 'Legajo: CF-001')
         self.assertContains(response, 'Oficina Configuracion')
         self.assertContains(response, '1 persona ·')
         self.assertEqual(len(response.context['conductores']), 1)
@@ -1465,6 +1829,13 @@ class BicicleteroTests(TestCase):
         self.assertContains(response, 'Aplicar filtros')
         self.assertContains(response, 'Pérez')
         self.assertNotContains(response, 'Gómez')
+        encabezados = response.content.decode().split('<thead>', 1)[1].split(
+            '</thead>', 1
+        )[0]
+        self.assertEqual(
+            encabezados.index('<th>Fecha y hora de entrega</th>'),
+            encabezados.index('<th>'),
+        )
 
     def test_admin_can_download_bicicletero_history_as_pdf_and_excel(self):
         admin = Usuario.objects.create_user(
@@ -1670,3 +2041,87 @@ class BicicleteroTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Vista Global (Admin)')
+
+
+class HistorialAdminTests(TestCase):
+    def setUp(self):
+        self.admin = Usuario.objects.create_user(
+            dni='historial-admin',
+            first_name='Admin',
+            last_name='Historial',
+            password='historial-admin',
+            es_admin=True,
+            is_staff=True,
+        )
+        self.client.force_login(self.admin)
+        auto = Auto.objects.get(numero=1)
+        chofer = Chofer.objects.create(nombre_completo='Chofer de prueba')
+        self.registro_automotor = RegistroAutomotor.objects.create(
+            auto=auto,
+            chofer_salida=chofer,
+            destino='Prueba',
+        )
+        self.registro_bicicletero = RegistroBicicletero.objects.create(
+            numero=1,
+            nombre_entrega='Ana',
+            apellido_entrega='Pérez',
+            dni_entrega='30123456',
+            es_personal_entrega=False,
+            agente_entrega=self.admin,
+        )
+
+    def test_histories_are_visible_and_deletable_in_admin(self):
+        response = self.client.get(reverse('admin:index'))
+        self.assertContains(response, 'Registro movimientos')
+        self.assertContains(response, 'Registro bicicletero')
+        self.assertContains(response, 'Registro automotor')
+
+        for model_name, date_field, next_field in (
+            ('registromovimiento', 'fecha_retiro', 'llave'),
+            ('registrobicicletero', 'fecha_entrega', 'numero'),
+            ('registroautomotor', 'fecha_salida', 'auto'),
+        ):
+            response = self.client.get(
+                reverse(f'admin:puesto_{model_name}_changelist')
+            )
+            self.assertEqual(response.status_code, 200)
+            display_fields = [
+                field for field in response.context['cl'].list_display
+                if field != 'action_checkbox'
+            ]
+            self.assertEqual(
+                display_fields[:2],
+                [date_field, next_field],
+            )
+
+        registros = (
+            (
+                'registrobicicletero',
+                self.registro_bicicletero,
+                RegistroBicicletero,
+            ),
+            (
+                'registroautomotor',
+                self.registro_automotor,
+                RegistroAutomotor,
+            ),
+        )
+
+        for model_name, registro, model in registros:
+            with self.subTest(model=model_name):
+                lista = reverse(
+                    f'admin:puesto_{model_name}_changelist'
+                )
+                response = self.client.get(lista)
+                self.assertEqual(response.status_code, 200)
+
+                response = self.client.post(
+                    reverse(
+                        f'admin:puesto_{model_name}_delete',
+                        args=[registro.pk],
+                    ),
+                    {'post': 'yes'},
+                )
+
+                self.assertEqual(response.status_code, 302)
+                self.assertFalse(model.objects.filter(pk=registro.pk).exists())

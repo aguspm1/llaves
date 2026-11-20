@@ -33,7 +33,7 @@
                     </div>
                 </div>
                 {% if user.es_admin %}
-                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>
                 {% endif %}
             </div>
@@ -58,7 +58,7 @@
             </div>
             <div style="display: flex; gap: 12px;">
                 <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al Tablero</a>
-                {% if user.es_admin %}
+                {% if user.puede_descargar_historial %}
                 <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
                 <a href="{% url 'exportar_excel' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
                 {% endif %}
@@ -86,10 +86,10 @@
             <table>
                 <thead>
                     <tr>
+                        <th>Fecha/Hora de entrega</th>
                         <th>Oficina</th>
                         <th>Puesto de retiro</th>
                         <th>Retiró</th>
-                        <th>Fecha/Hora Retiro</th>
                         <th>Agente Entrega</th>
                         <th>Puesto de devolución</th>
                         <th>Devolvió</th> 
@@ -100,13 +100,13 @@
 <tbody>
             {% for mov in movimientos %}
             <tr>
+                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
                 <td>{{ mov.llave.oficina.nombre }}</td>
                 <td>{{ mov.puesto_entrega.nombre|default:"" }}{% if not mov.puesto_entrega %}{% if mov.agente_entrega.puede_operar_globalmente %}Operación global{% else %}No registrado{% endif %}{% endif %}</td>
                 <td style="font-weight: bold;">
                     {{ mov.autorizado.nombre_completo }}<br>
                     <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
                 </td>
-                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
                 <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
                 <td>{{ mov.puesto_recibe.nombre|default:"" }}{% if not mov.puesto_recibe %}{% if mov.agente_recibe.puede_operar_globalmente %}Operación global{% elif mov.fecha_devolucion %}No registrado{% else %}—{% endif %}{% endif %}</td>
                 <td style="font-weight: bold;">

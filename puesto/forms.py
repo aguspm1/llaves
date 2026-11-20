@@ -10,7 +10,7 @@ class RegistroUsuarioForm(forms.ModelForm):
         ('AGENTE_CONTRATADO', 'Agente de Seguridad (Contratado)'),
         ('ADMIN', 'División Administrativa'),
     ]
-    rol = forms.ChoiceField(choices=ROL_CHOICES, label='Rol del Usuario', initial='AGENTE')
+    rol = forms.ChoiceField(choices=ROL_CHOICES, label='Rol del personal', initial='AGENTE')
 
     class Meta:
         model = Usuario
@@ -90,8 +90,7 @@ class RegistroUsuarioForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        if not user.pk:
-            user.set_password(user.dni)
+        user.set_password(user.dni)
         user.es_admin = (self.cleaned_data.get('rol') == 'ADMIN')
         user.is_staff = user.es_admin
         if commit:
@@ -143,7 +142,7 @@ class AutorizadoForm(forms.ModelForm):
         elif tipo == 'EXTERNO':
             if not oficina and not cleaned_data.get('es_chofer'):
                 self.add_error('oficina', 'Seleccione la oficina para el contratado.')
-            if not dni and not cleaned_data.get('es_chofer'):
+            if not dni:
                 self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
             cleaned_data['legajo'] = None
 

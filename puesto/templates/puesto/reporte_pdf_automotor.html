@@ -13,12 +13,11 @@
     <table>
         <thead>
             <tr>
+                <th>Fecha y hora de salida</th>
                 <th>Auto / patente</th>
                 <th>Chofer salida</th>
                 <th>Destino</th>
-                <th>Puesto de salida</th>
-                <th>Puesto de devolución</th>
-                <th>Agente y fecha de salida</th>
+                <th>Agente de salida</th>
                 <th>Chofer devolución</th>
                 <th>Llave devuelta</th>
                 <th>Agente y fecha de devolución</th>
@@ -27,18 +26,22 @@
         <tbody>
             {% for registro in registros %}
             <tr>
+                <td>{{ registro.fecha_salida|date:"d/m/Y H:i" }}</td>
                 <td>{{ registro.auto.nombre_visible }}<br>{{ registro.auto.patente|default:"Patente pendiente" }}</td>
-                <td>{{ registro.chofer_salida.nombre_completo }}</td>
+                <td>{{ registro.chofer_salida.nombre_completo }}<br><small>Legajo: {{ registro.chofer_salida.autorizado.legajo|default:"No registrado" }}</small></td>
                 <td>{% if registro.destino %}{{ registro.destino }}{% else %}Destino libre{% endif %}</td>
-                <td>{{ registro.puesto_entrega.nombre|default:"—" }}</td>
-                <td>{{ registro.puesto_recibe.nombre|default:"—" }}</td>
-                <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_salida|date:"d/m/Y H:i" }}</td>
-                <td>{{ registro.chofer_devolucion.nombre_completo|default:"En uso" }}</td>
+                <td>{{ registro.agente_entrega.get_full_name|default:"—" }}</td>
+                <td>
+                    {{ registro.chofer_devolucion.nombre_completo|default:"En uso" }}
+                    {% if registro.chofer_devolucion %}
+                    <br><small>Legajo: {{ registro.chofer_devolucion.autorizado.legajo|default:"No registrado" }}</small>
+                    {% endif %}
+                </td>
                 <td>{% if registro.fecha_devolucion %}{% if registro.llave_devuelta %}Sí{% else %}No{% endif %}{% else %}—{% endif %}</td>
                 <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i"|default:"En uso" }}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="9" style="text-align: center;">No se encontraron movimientos.</td></tr>
+            <tr><td colspan="8" style="text-align: center;">No se encontraron movimientos.</td></tr>
             {% endfor %}
         </tbody>
     </table>
