@@ -8,6 +8,30 @@ urlpatterns = [
     # Dashboard y Selección de Puesto
     path('', views.dashboard_guardia, name='dashboard'),
     path('seleccionar-puesto/', views.seleccionar_puesto, name='seleccionar_puesto'),
+    path('bicicletero/', views.bicicletero, name='bicicletero'),
+    path('historial-bicicletero/', views.historial_bicicletero, name='historial_bicicletero'),
+    path('historial-automotor/', views.historial_automotor, name='historial_automotor'),
+    path('control-automotor/', views.control_automotor, name='control_automotor'),
+    path(
+        'historial-bicicletero/exportar-pdf/',
+        views.exportar_historial_bicicletero_pdf,
+        name='exportar_historial_bicicletero_pdf',
+    ),
+    path(
+        'historial-bicicletero/exportar-excel/',
+        views.exportar_historial_bicicletero_excel,
+        name='exportar_historial_bicicletero_excel',
+    ),
+    path(
+        'historial-automotor/exportar-pdf/',
+        views.exportar_historial_automotor_pdf,
+        name='exportar_historial_automotor_pdf',
+    ),
+    path(
+        'historial-automotor/exportar-excel/',
+        views.exportar_historial_automotor_excel,
+        name='exportar_historial_automotor_excel',
+    ),
     
     # API para NFC
     path('api/procesar-nfc/', views.procesar_nfc, name='procesar_nfc'),

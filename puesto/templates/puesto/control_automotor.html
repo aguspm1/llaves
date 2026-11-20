@@ -1,0 +1,379 @@
+{% extends 'puesto/base.html' %}
+{% load static %}
+{% block title %}Control Automotor | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                {% if user.puede_operar_globalmente or request.session.puesto_id %}
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% if bicicletero_habilitado %}
+                <a href="{% url 'bicicletero' %}">Bicicletero</a>
+                {% endif %}
+                {% endif %}
+                <a href="{% url 'control_automotor' %}" class="activo">Control Automotor</a>
+                {% if control_automotor_habilitado %}
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
+                        {% endif %}
+                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% else %}
+                <a href="{% url 'seleccionar_puesto' %}">Seleccionar puesto para llaves</a>
+                {% endif %}
+                {% if user.es_admin %}
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <header class="cabecera-dashboard">
+            <div>
+                <h2 class="titulo-dashboard">Control Automotor</h2>
+                <p class="subtitulo-dashboard">{{ puesto_actual }} | Autos disponibles y asignados</p>
+            </div>
+        </header>
+
+        <section class="seccion-bicicletero">
+            <h3>Estado de los autos</h3>
+            <div class="grilla-automotor">
+                {% for item in autos %}
+                <article class="tarjeta-automotor {% if item.registro %}auto-no-disponible{% else %}auto-disponible{% endif %}">
+                    <div class="resumen-automotor">
+                        <div>
+                            <h4>{{ item.auto.nombre_visible }}</h4>
+                            <span class="patente-automotor">{{ item.auto.patente|default:"Patente pendiente" }}</span>
+                        </div>
+                        {% if item.registro %}
+                        <span class="badge badge-naranja">No disponible</span>
+                        {% else %}
+                        <span class="badge badge-verde">Disponible</span>
+                        {% endif %}
+                    </div>
+                    {% if item.ultima_devolucion and item.ultima_devolucion.llave_devuelta is False %}
+                    <p class="aviso-llave-automotor">La última devolución no incluyó la llave.</p>
+                    {% endif %}
+                    {% if item.registro %}
+                    <button type="button" class="btn-primario btn-pequeno" data-devolver-auto="{{ item.auto.id }}" data-nombre-auto="{{ item.auto.nombre_visible }}">
+                        Registrar devolución
+                    </button>
+                    {% else %}
+                    <button type="button" class="btn-secundario btn-pequeno" data-salida-auto="{{ item.auto.id }}" data-nombre-auto="{{ item.auto.nombre_visible }}">
+                        Registrar salida
+                    </button>
+                    {% endif %}
+                </article>
+                {% empty %}
+                <p class="mensaje-vacio">No hay autos cargados.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        {% if user.es_admin %}
+        <section class="tarjeta-form gestion-automotor">
+            <h3>Administrar autos</h3>
+            <form method="post" class="form-auto-automotor">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="crear_auto">
+                <div class="grilla-filtros">
+                    {% for field in form_crear_auto %}
+                    <div class="campo-form">
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {{ field.errors }}
+                    </div>
+                    {% endfor %}
+                </div>
+                <button type="submit" class="btn-primario">Agregar auto</button>
+            </form>
+
+            <div class="contenedor-tabla">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Auto</th>
+                            <th>Patente</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in autos %}
+                        <tr>
+                            <td>{{ item.auto.nombre_visible }}</td>
+                            <td>{{ item.auto.patente|default:"Patente pendiente" }}</td>
+                            <td>
+                                <button type="button" class="btn-secundario btn-pequeno"
+                                    data-editar-auto="{{ item.auto.id }}"
+                                    data-marca="{{ item.auto.marca }}"
+                                    data-modelo="{{ item.auto.modelo }}"
+                                    data-patente="{{ item.auto.patente }}">
+                                    Editar
+                                </button>
+                                <form method="post">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="accion" value="eliminar_auto">
+                                    <input type="hidden" name="auto_id" value="{{ item.auto.id }}">
+                                    <button type="submit" class="link-peligro">Eliminar</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="mensaje-vacio">Todavía no hay autos activos.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if autos_archivados %}
+            <h4>Autos archivados</h4>
+            <div class="contenedor-tabla">
+                <table>
+                    <thead>
+                        <tr><th>Auto</th><th>Patente</th><th>Acción</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for auto in autos_archivados %}
+                        <tr>
+                            <td>{{ auto.nombre_visible }}</td>
+                            <td>{{ auto.patente|default:"Patente pendiente" }}</td>
+                            <td>
+                                <form method="post">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="accion" value="restaurar_auto">
+                                    <input type="hidden" name="auto_id" value="{{ auto.id }}">
+                                    <button type="submit" class="btn-secundario btn-pequeno">Restaurar</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </section>
+
+        <section class="tarjeta-form">
+            <h3>Choferes habilitados</h3>
+            <p>Marcá a las personas como choferes y configurá su destino desde Personal Autorizado.</p>
+            <a href="{% url 'configuracion_sistema' %}" class="btn-secundario">Administrar Personal Autorizado</a>
+            <div class="contenedor-tabla">
+                <table>
+                    <thead>
+                        <tr><th>Chofer</th><th>Destino</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for chofer in choferes %}
+                        <tr>
+                            <td>{% if chofer.autorizado %}{{ chofer.autorizado.nombre_completo }}{% else %}{{ chofer.nombre_completo }}{% endif %}</td>
+                            <td>{% if chofer.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="2" class="mensaje-vacio">Todavía no hay personas marcadas como choferes.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endif %}
+
+    </main>
+
+    {% if user.es_admin %}
+    <div id="modal-editar-auto" class="modal-overlay {% if not modal_auto_edicion_abierto %}oculto{% endif %}">
+        <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-auto">
+            <div class="modal-cabecera">
+                <h3 id="titulo-editar-auto">Editar {{ auto_edicion.nombre_visible|default:"auto" }}</h3>
+                <button type="button" class="btn-cerrar-modal" data-cerrar-automotor aria-label="Cerrar">&times;</button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="editar_auto">
+                <input type="hidden" name="auto_id" value="{{ auto_edicion.id }}">
+                <div class="modal-cuerpo">
+                    {% for field in form_editar_auto %}
+                    <div class="campo-form">
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {{ field.errors }}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="modal-pie">
+                    <button type="button" class="btn-secundario" data-cerrar-automotor>Cancelar</button>
+                    <button type="submit" class="btn-primario">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    <div id="modal-salida-automotor" class="modal-overlay {% if modal_abierto != 'salida' %}oculto{% endif %}">
+        <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-salida-automotor">
+            <div class="modal-cabecera">
+                <h3 id="titulo-salida-automotor">Registrar salida — <span id="numero-salida-automotor">{% if auto_modal %}{{ auto_modal.nombre_visible }}{% else %}—{% endif %}</span></h3>
+                <button type="button" class="btn-cerrar-modal" data-cerrar-automotor aria-label="Cerrar">&times;</button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="salida">
+                <input type="hidden" name="auto_id" id="auto-salida-id" value="{% if auto_modal and modal_abierto == 'salida' %}{{ auto_modal.id }}{% endif %}">
+                <div class="modal-cuerpo">
+                    <div class="campo-form">
+                        {{ form_salida.chofer.label_tag }}
+                        {{ form_salida.chofer }}
+                        {{ form_salida.chofer.errors }}
+                    </div>
+                    <div class="campo-form" id="campo-destino-automotor">
+                        {{ form_salida.destino.label_tag }}
+                        {{ form_salida.destino }}
+                        {{ form_salida.destino.errors }}
+                    </div>
+                    <p class="ayuda-form">El destino se solicita salvo que el chofer tenga habilitado destino libre.</p>
+                </div>
+                <div class="modal-pie">
+                    <button type="button" class="btn-secundario" data-cerrar-automotor>Cancelar</button>
+                    <button type="submit" class="btn-primario">Confirmar salida</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-devolucion-automotor" class="modal-overlay {% if modal_abierto != 'devolucion' %}oculto{% endif %}">
+        <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-devolucion-automotor">
+            <div class="modal-cabecera">
+                <h3 id="titulo-devolucion-automotor">Registrar devolución — <span id="numero-devolucion-automotor">{% if auto_modal %}{{ auto_modal.nombre_visible }}{% else %}—{% endif %}</span></h3>
+                <button type="button" class="btn-cerrar-modal" data-cerrar-automotor aria-label="Cerrar">&times;</button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="devolucion">
+                <input type="hidden" name="auto_id" id="auto-devolucion-id" value="{% if auto_modal and modal_abierto == 'devolucion' %}{{ auto_modal.id }}{% endif %}">
+                <div class="modal-cuerpo">
+                    <div class="campo-form">
+                        {{ form_devolucion.chofer.label_tag }}
+                        {{ form_devolucion.chofer }}
+                        {{ form_devolucion.chofer.errors }}
+                    </div>
+                    <div class="campo-form">
+                        {{ form_devolucion.llave_devuelta.label_tag }}
+                        {{ form_devolucion.llave_devuelta }}
+                        {{ form_devolucion.llave_devuelta.errors }}
+                    </div>
+                </div>
+                <div class="modal-pie">
+                    <button type="button" class="btn-secundario" data-cerrar-automotor>Cancelar</button>
+                    <button type="submit" class="btn-primario">Confirmar devolución</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {{ choferes_destino_libre|json_script:"choferes-destino-libre" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const modalSalidaAutomotor = document.getElementById('modal-salida-automotor');
+    const modalDevolucionAutomotor = document.getElementById('modal-devolucion-automotor');
+    const modalEdicionAuto = document.getElementById('modal-editar-auto');
+    const modalAbierto = '{{ modal_abierto }}';
+    const modalEdicionAutoAbierto = {{ modal_auto_edicion_abierto|yesno:"true,false" }};
+
+    function cerrarModalAutomotor(modal) {
+        modal.classList.add('oculto');
+    }
+
+    document.querySelectorAll('[data-salida-auto]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.getElementById('auto-salida-id').value = button.dataset.salidaAuto;
+            document.getElementById('numero-salida-automotor').textContent = button.dataset.nombreAuto;
+            modalSalidaAutomotor.classList.remove('oculto');
+            actualizarCampoDestino();
+            document.getElementById('id_chofer_salida').focus();
+        });
+    });
+
+    document.querySelectorAll('[data-devolver-auto]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.getElementById('auto-devolucion-id').value = button.dataset.devolverAuto;
+            document.getElementById('numero-devolucion-automotor').textContent = button.dataset.nombreAuto;
+            modalDevolucionAutomotor.classList.remove('oculto');
+            document.getElementById('id_chofer_devolucion').focus();
+        });
+    });
+
+    const choferesDestinoLibre = JSON.parse(
+        document.getElementById('choferes-destino-libre').textContent
+    ).map(String);
+    const selectChoferSalida = document.getElementById('id_chofer_salida');
+    const campoDestino = document.getElementById('campo-destino-automotor');
+    const inputDestino = document.getElementById('id_destino');
+
+    function actualizarCampoDestino() {
+        const destinoLibre = choferesDestinoLibre.includes(selectChoferSalida.value);
+        campoDestino.classList.toggle('oculto', destinoLibre);
+        inputDestino.required = !destinoLibre;
+        if (destinoLibre) inputDestino.value = '';
+    }
+
+    selectChoferSalida.addEventListener('change', actualizarCampoDestino);
+    document.querySelectorAll('[data-editar-auto]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.querySelector('#modal-editar-auto [name="auto_id"]').value = button.dataset.editarAuto;
+            document.getElementById('id_marca').value = button.dataset.marca;
+            document.getElementById('id_modelo').value = button.dataset.modelo;
+            document.getElementById('id_patente').value = button.dataset.patente;
+            modalEdicionAuto.classList.remove('oculto');
+            document.getElementById('id_marca').focus();
+        });
+    });
+    document.querySelectorAll('[data-cerrar-automotor]').forEach((button) => {
+        button.addEventListener('click', () => {
+            cerrarModalAutomotor(button.closest('.modal-overlay'));
+        });
+    });
+    const modalesAutomotor = [
+        modalSalidaAutomotor,
+        modalDevolucionAutomotor,
+        modalEdicionAuto,
+    ].filter(Boolean);
+    modalesAutomotor.forEach((modal) => {
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) cerrarModalAutomotor(modal);
+        });
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            modalesAutomotor.forEach(cerrarModalAutomotor);
+        }
+    });
+
+    if (modalAbierto === 'salida') actualizarCampoDestino();
+    if (modalEdicionAuto && modalEdicionAutoAbierto) {
+        modalEdicionAuto.classList.remove('oculto');
+    }
+</script>
+{% endblock %}

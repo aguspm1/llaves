@@ -9,7 +9,26 @@
             <h2 class="logo">Recepción</h2>
             <div class="menu-links">
                 <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
-                <a href="{% url 'historial' %}">Historial / Entregas</a>
+                {% if bicicletero_habilitado %}
+                <a href="{% url 'bicicletero' %}">Bicicletero</a>
+                {% endif %}
+                {% if control_automotor_habilitado %}
+                <a href="{% url 'control_automotor' %}">Control Automotor</a>
+                {% endif %}
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
+                        {% endif %}
+                        {% if control_automotor_habilitado %}
+                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
+                        {% endif %}
+                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                    </div>
+                </div>
                 {% if user.es_admin %}
                 <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
                 <a href="{% url 'configuracion_sistema' %}">Configuración</a>

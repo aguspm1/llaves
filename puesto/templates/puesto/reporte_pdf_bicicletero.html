@@ -1,0 +1,39 @@
+{% extends 'puesto/base_pdf.html' %}
+{% block title %}Historial del Bicicletero{% endblock %}
+{% block styles %}
+<style>
+    @page { size: A4 landscape; margin: 1.2cm; }
+    table { font-size: 9px; }
+    th, td { padding: 6px; }
+</style>
+{% endblock %}
+{% block content %}
+    <h1>Historial del Bicicletero</h1>
+    <div class="fecha-reporte">Reporte generado el: {% now "d/m/Y H:i" %}</div>
+    <table>
+        <thead>
+            <tr>
+                <th>Número</th>
+                <th>Usuario</th>
+                <th>DNI</th>
+                <th>Personal / Sector</th>
+                <th>Agente y fecha de entrega</th>
+                <th>Agente y fecha de devolución</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for registro in registros %}
+            <tr>
+                <td>{{ registro.numero }}</td>
+                <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
+                <td>{{ registro.dni_entrega }}</td>
+                <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
+                <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
+                <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" style="text-align: center;">No se encontraron devoluciones.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

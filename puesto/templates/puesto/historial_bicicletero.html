@@ -1,0 +1,141 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Historial del Bicicletero | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'bicicletero' %}">Bicicletero</a>
+                {% if control_automotor_habilitado %}
+                <a href="{% url 'control_automotor' %}">Control Automotor</a>
+                {% endif %}
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        <a href="{% url 'historial_bicicletero' %}" class="activo">Bicicletero</a>
+                        {% if control_automotor_habilitado %}
+                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
+                        {% endif %}
+                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                    </div>
+                </div>
+                {% if user.es_admin %}
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Historial del Bicicletero</h2>
+                <p class="subtitulo-pagina">Devoluciones registradas | {{ puesto_actual }}</p>
+            </div>
+            <div style="display: flex; gap: 12px;">
+                <a href="{% url 'bicicletero' %}" class="btn-secundario">Volver al bicicletero</a>
+                {% if user.es_admin %}
+                <a href="{% url 'exportar_historial_bicicletero_pdf' %}?{{ export_query }}" class="btn-primario">Exportar PDF</a>
+                <a href="{% url 'exportar_historial_bicicletero_excel' %}?{{ export_query }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
+                {% endif %}
+            </div>
+        </header>
+
+        <form method="GET" class="tarjeta-form" style="margin-bottom: 24px;">
+            <div class="grilla-filtros">
+                <div class="campo-form">
+                    <label for="fecha_inicio">Desde fecha de devolución:</label>
+                    <input type="date" id="fecha_inicio" name="fecha_inicio" value="{{ fecha_inicio }}">
+                </div>
+                <div class="campo-form">
+                    <label for="fecha_fin">Hasta fecha de devolución:</label>
+                    <input type="date" id="fecha_fin" name="fecha_fin" value="{{ fecha_fin }}">
+                </div>
+                <div class="campo-form">
+                    <label for="numero">Espacio:</label>
+                    <select id="numero" name="numero">
+                        <option value="">Todos</option>
+                        {% for n in "12345678" %}
+                        <option value="{{ n }}" {% if numero == n %}selected{% endif %}>Espacio {{ n }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="campo-form">
+                    <label for="usuario">Usuario (nombre o DNI):</label>
+                    <input type="text" id="usuario" name="usuario" value="{{ usuario }}" placeholder="Nombre, apellido o DNI">
+                </div>
+                <div class="campo-form">
+                    <label for="agente_entrega">Agente entrega:</label>
+                    <input type="text" id="agente_entrega" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente">
+                </div>
+                <div class="campo-form">
+                    <label for="agente_recibe">Agente recibe:</label>
+                    <input type="text" id="agente_recibe" name="agente_recibe" value="{{ agente_recibe }}" placeholder="Nombre del agente">
+                </div>
+            </div>
+            <div class="acciones-filtros">
+                <a href="{% url 'historial_bicicletero' %}" class="btn-secundario">Limpiar filtros</a>
+                <button type="submit" class="btn-primario">Aplicar filtros</button>
+            </div>
+        </form>
+
+        <section class="contenedor-tabla">
+            <div class="cabecera-tabla-acciones">
+                <h3>Devoluciones registradas ({{ page_obj.paginator.count }})</h3>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Número</th>
+                        <th>Usuario</th>
+                        <th>DNI</th>
+                        <th>Personal / Sector</th>
+                        <th>Agente y fecha de entrega</th>
+                        <th>Agente y fecha de devolución</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for registro in page_obj %}
+                    <tr>
+                        <td><span class="badge badge-naranja badge-numero-bicicletero">{{ registro.numero }}</span></td>
+                        <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
+                        <td>{{ registro.dni_entrega }}</td>
+                        <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
+                        <td>{{ registro.agente_entrega.get_full_name|default:"—" }}<br>{{ registro.fecha_entrega|date:"d/m/Y H:i" }}</td>
+                        <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="mensaje-vacio">Todavía no hay devoluciones registradas.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {% if page_obj.has_other_pages %}
+        <nav class="paginacion" aria-label="Paginación del historial del bicicletero">
+            {% if page_obj.has_previous %}
+            <a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+            <a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </main>
+{% endblock %}

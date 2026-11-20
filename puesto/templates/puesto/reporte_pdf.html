@@ -1,5 +1,12 @@
 {% extends 'puesto/base_pdf.html' %}
 {% block title %}Historial de Llaves{% endblock %}
+{% block styles %}
+<style>
+    @page { size: A4 landscape; margin: 1.2cm; }
+    table { font-size: 8px; }
+    th, td { padding: 5px; }
+</style>
+{% endblock %}
 {% block content %}
     <h1>Auditoría: Historial de Movimiento de Llaves</h1>
     <div style="margin-bottom: 20px;">
@@ -14,9 +21,11 @@
         <thead>
             <tr>
                 <th>Oficina</th>
+                <th>Puesto Retiro</th>
                 <th>Retiró (Autorizado)</th>
                 <th>Fecha y Hora Retiro</th>
                 <th>Agente Entrega</th>
+                <th>Puesto Devolución</th>
                 <th>Devolvió (Autorizado)</th> <th>Fecha Devolución</th>
                 <th>Agente Recibe</th>
             </tr>
@@ -25,12 +34,14 @@
                     {% for mov in movimientos %}
                     <tr>
                         <td><strong>{{ mov.llave.oficina.nombre }}</strong></td>
+                        <td>{% if mov.puesto_entrega %}{{ mov.puesto_entrega.nombre }}{% elif mov.agente_entrega.puede_operar_globalmente %}Operación global{% else %}No registrado{% endif %}</td>
                         <td style="font-weight: bold;">
                             {{ mov.autorizado.nombre_completo }}<br>
                             <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
                         </td>
                         <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
                         <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                        <td>{% if mov.puesto_recibe %}{{ mov.puesto_recibe.nombre }}{% elif mov.agente_recibe.puede_operar_globalmente %}Operación global{% elif mov.fecha_devolucion %}No registrado{% else %}—{% endif %}</td>
                         <td style="font-weight: 600;">
                             {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
                             {% if mov.autorizado_devolucion %}
@@ -44,7 +55,7 @@
                         <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="7" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
+                    <tr><td colspan="9" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
                     {% endfor %} 
                 </tbody>
     </table>

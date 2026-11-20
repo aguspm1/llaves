@@ -53,18 +53,21 @@
         const banner = document.getElementById('banner-maestranza');
         const texto = document.getElementById('banner-texto-maestranza');
         if (banner && texto) {
-            texto.innerHTML = `<strong>Modo Maestranza: ${nombre}</strong><br>Continúe escaneando llaves...`;
+            texto.textContent = '';
+            const titulo = document.createElement('strong');
+            titulo.textContent = `Modo Maestranza: ${nombre}`;
+            texto.appendChild(titulo);
+            texto.appendChild(document.createElement('br'));
+            texto.appendChild(document.createTextNode('Continúe escaneando llaves...'));
             banner.style.display = 'flex';
         }
     }
     // --------------------------------------------------------
 
     document.addEventListener('click', (e) => {
-        try {
-            if (modal && modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar' && inputNfc) {
-                inputNfc.focus();
-            }
-        } catch (err) {}
+        if (modal && modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar' && inputNfc) {
+            inputNfc.focus();
+        }
     });
 
     if (inputNfc) {
@@ -134,7 +137,14 @@
                 if(inputNfc) inputNfc.focus();
             }
         })
-        .catch(error => console.error('Error de conexión:', error));
+        .catch(error => {
+            console.error('Error de conexión:', error);
+            if (inputNfc) {
+                inputNfc.value = codigo;
+                inputNfc.focus();
+            }
+            alert('No se pudo procesar el escaneo. Revise la conexión e intente nuevamente.');
+        });
     }
 
     if (inputAutorizado) {

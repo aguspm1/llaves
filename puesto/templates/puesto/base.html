@@ -38,6 +38,16 @@
             block.classList.toggle('is-collapsed', !isCollapsed);
             button.setAttribute('aria-expanded', String(isCollapsed));
         }
+
+        document.querySelectorAll('.menu-historial-toggle').forEach((button) => {
+            button.addEventListener('click', () => {
+                const submenu = document.getElementById(button.getAttribute('aria-controls'));
+                if (!submenu) return;
+                const isExpanded = button.getAttribute('aria-expanded') === 'true';
+                button.setAttribute('aria-expanded', String(!isExpanded));
+                submenu.hidden = isExpanded;
+            });
+        });
     </script>
     {% block scripts %}{% endblock %}
 </body>

@@ -24,6 +24,33 @@ class UsuarioManager(BaseUserManager):
         return self.create_user(dni, first_name, last_name, password, **extra_fields)
 
 class Usuario(AbstractUser):
+    NIVEL_JERARQUICO_CHOICES = [
+        ('SUBDIRECTOR', 'Subdirector/a'),
+        ('JEFE_DEPARTAMENTO', 'Jefe/a de departamento'),
+        ('JEFE_DIVISION', 'Jefe/a de división'),
+        ('AGENTE', 'Agente (sin jefatura)'),
+    ]
+    DEPARTAMENTO_CHOICES = [
+        ('SEGURIDAD', 'Seguridad'),
+        ('TURNOS_ESPECIALES', 'Seguridad — Turnos Especiales'),
+    ]
+    DIVISION_CHOICES = [
+        ('SEGURIDAD_MANANA', 'Jefe de división — Turno mañana'),
+        ('SEGURIDAD_TARDE', 'Jefe de división — Turno tarde'),
+        ('SEGURIDAD_NOCHE_1', 'Jefe de división — Turno noche 1'),
+        ('SEGURIDAD_NOCHE_2', 'Jefe de división — Turno noche 2'),
+        ('ESPECIALES_MANANA', 'Jefe de división — Turnos especiales mañana'),
+        ('ESPECIALES_NOCHE', 'Jefe de división — Turnos especiales noche'),
+    ]
+    DIVISION_DEPARTAMENTO = {
+        'SEGURIDAD_MANANA': 'SEGURIDAD',
+        'SEGURIDAD_TARDE': 'SEGURIDAD',
+        'SEGURIDAD_NOCHE_1': 'SEGURIDAD',
+        'SEGURIDAD_NOCHE_2': 'SEGURIDAD',
+        'ESPECIALES_MANANA': 'TURNOS_ESPECIALES',
+        'ESPECIALES_NOCHE': 'TURNOS_ESPECIALES',
+    }
+
     TURNO_CHOICES = [
         ('MANANA', 'Mañana'),
         ('TARDE', 'Tarde'),
@@ -39,7 +66,26 @@ class Usuario(AbstractUser):
     legajo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     es_admin = models.BooleanField(default=False) # True = Administrativo, False = Agente
     turno = models.CharField(max_length=20, choices=TURNO_CHOICES, blank=True, null=True)
+    nivel_jerarquico = models.CharField(
+        max_length=24, choices=NIVEL_JERARQUICO_CHOICES, default='AGENTE'
+    )
+    departamento = models.CharField(
+        max_length=24, choices=DEPARTAMENTO_CHOICES, blank=True, default=''
+    )
+    division = models.CharField(
+        max_length=32, choices=DIVISION_CHOICES, blank=True, default=''
+    )
     
+    @property
+    def puede_operar_globalmente(self):
+        return self.es_admin or self.nivel_jerarquico == 'SUBDIRECTOR'
+
+    @property
+    def puede_operar_automotor_globalmente(self):
+        return self.es_admin or self.nivel_jerarquico in [
+            'SUBDIRECTOR', 'JEFE_DEPARTAMENTO', 'JEFE_DIVISION',
+        ]
+
     USERNAME_FIELD = 'dni'
     REQUIRED_FIELDS = ['first_name', 'last_name']
     objects = UsuarioManager()
@@ -73,6 +119,8 @@ class Autorizado(models.Model):
     )
     legajo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     dni = models.CharField(max_length=20, null=True, blank=True)
+    es_chofer = models.BooleanField(default=False)
+    destino_libre = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
 
     def __str__(self): return f"{self.nombre_completo} ({self.tipo})"
@@ -90,7 +138,115 @@ class RegistroMovimiento(models.Model):
     llave = models.ForeignKey(Llave, on_delete=models.CASCADE)
     autorizado = models.ForeignKey(Autorizado, on_delete=models.CASCADE)
     agente_entrega = models.ForeignKey(Usuario, related_name='entregas', on_delete=models.SET_NULL, null=True)
+    puesto_entrega = models.ForeignKey(
+        PuestoSeguridad, related_name='movimientos_entregados',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
     autorizado_devolucion = models.ForeignKey(Autorizado, related_name='devoluciones', on_delete=models.SET_NULL, null=True, blank=True)
     agente_recibe = models.ForeignKey(Usuario, related_name='recepciones', on_delete=models.SET_NULL, null=True, blank=True)
+    puesto_recibe = models.ForeignKey(
+        PuestoSeguridad, related_name='movimientos_recibidos',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
     fecha_retiro = models.DateTimeField(auto_now_add=True)
     fecha_devolucion = models.DateTimeField(null=True, blank=True)
+
+
+class RegistroBicicletero(models.Model):
+    numero = models.PositiveSmallIntegerField()
+    nombre_entrega = models.CharField(max_length=100)
+    apellido_entrega = models.CharField(max_length=100)
+    dni_entrega = models.CharField(max_length=20)
+    es_personal_entrega = models.BooleanField()
+    sector_entrega = models.CharField(max_length=150, blank=True)
+    agente_entrega = models.ForeignKey(
+        Usuario, related_name='entregas_bicicletero',
+        on_delete=models.SET_NULL, null=True
+    )
+    fecha_entrega = models.DateTimeField(auto_now_add=True)
+    nombre_devolucion = models.CharField(max_length=100, blank=True)
+    apellido_devolucion = models.CharField(max_length=100, blank=True)
+    dni_devolucion = models.CharField(max_length=20, blank=True)
+    es_personal_devolucion = models.BooleanField(null=True, blank=True)
+    sector_devolucion = models.CharField(max_length=150, blank=True)
+    agente_recibe = models.ForeignKey(
+        Usuario, related_name='recepciones_bicicletero',
+        on_delete=models.SET_NULL, null=True, blank=True
+    )
+    fecha_devolucion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(numero__gte=1, numero__lte=8),
+                name='bicicletero_numero_entre_1_y_8',
+            ),
+            models.UniqueConstraint(
+                fields=['numero'],
+                condition=models.Q(fecha_devolucion__isnull=True),
+                name='bicicletero_numero_activo_unico',
+            ),
+        ]
+
+
+class Auto(models.Model):
+    numero = models.PositiveSmallIntegerField(unique=True)
+    marca = models.CharField(max_length=100, blank=True, default='')
+    modelo = models.CharField(max_length=100, blank=True, default='')
+    patente = models.CharField(max_length=16, blank=True, default='')
+    activo = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.nombre_visible
+
+    @property
+    def nombre_visible(self):
+        identificacion = f'{self.marca} {self.modelo}'.strip()
+        return identificacion or f'Vehículo pendiente ({self.numero})'
+
+
+class Chofer(models.Model):
+    autorizado = models.OneToOneField(
+        Autorizado, related_name='perfil_chofer',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    nombre_completo = models.CharField(max_length=150)
+    destino_libre = models.BooleanField(default=False)
+    activo = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.nombre_completo
+
+
+class RegistroAutomotor(models.Model):
+    auto = models.ForeignKey(
+        Auto, related_name='movimientos', on_delete=models.PROTECT
+    )
+    chofer_salida = models.ForeignKey(
+        Chofer, related_name='salidas_automotor', on_delete=models.PROTECT
+    )
+    destino = models.CharField(max_length=250, blank=True)
+    agente_entrega = models.ForeignKey(
+        Usuario, related_name='salidas_automotor_registradas',
+        on_delete=models.SET_NULL, null=True,
+    )
+    fecha_salida = models.DateTimeField(auto_now_add=True)
+    chofer_devolucion = models.ForeignKey(
+        Chofer, related_name='devoluciones_automotor',
+        on_delete=models.PROTECT, null=True, blank=True,
+    )
+    llave_devuelta = models.BooleanField(null=True, blank=True)
+    agente_recibe = models.ForeignKey(
+        Usuario, related_name='devoluciones_automotor_registradas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    fecha_devolucion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['auto'],
+                condition=models.Q(fecha_devolucion__isnull=True),
+                name='auto_movimiento_activo_unico',
+            ),
+        ]

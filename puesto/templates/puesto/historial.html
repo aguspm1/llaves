@@ -1,8 +1,51 @@
 {% extends 'puesto/base.html' %}
 {% block title %}Historial de Movimientos | Control de Llaves{% endblock %}
-{% block body_class %}{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
-    <main class="contenido-principal container">
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                {% if bicicletero_habilitado %}
+                <a href="{% url 'bicicletero' %}">Bicicletero</a>
+                {% endif %}
+                {% if control_automotor_habilitado %}
+                <a href="{% url 'control_automotor' %}">Control Automotor</a>
+                {% endif %}
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
+                        {% endif %}
+                        {% if control_automotor_habilitado %}
+                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
+                        {% endif %}
+                        <a href="{% url 'historial' %}" class="activo">Retiro y entrega de llaves</a>
+                    </div>
+                </div>
+                {% if user.es_admin %}
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
         <header class="cabecera-pagina">
             <div>
                 <h2>Historial de Movimientos</h2>
@@ -24,8 +67,8 @@
                 <div class="campo-form"><label>Oficina / Sector:</label> <input type="text" name="oficina" value="{{ oficina }}" placeholder="Ej: Sistemas"></div>
                 <div class="campo-form"><label>Quién Retiró:</label> <input type="text" name="retiro" value="{{ retiro }}" placeholder="Nombre o Legajo"></div>
                 <div class="campo-form"><label>Quién Devolvió:</label> <input type="text" name="devolucion" value="{{ devolucion }}" placeholder="Nombre o Legajo"></div>
-                <div class="campo-form"><label>Guardia Entrega:</label> <input type="text" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente"></div>
-                <div class="campo-form"><label>Guardia Recibe:</label> <input type="text" name="agente_recibe" value="{{ agente_recibe }}" placeholder="Nombre del agente"></div>
+                <div class="campo-form"><label>Agente entrega:</label> <input type="text" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente"></div>
+                <div class="campo-form"><label>Agente recibe:</label> <input type="text" name="agente_recibe" value="{{ agente_recibe }}" placeholder="Nombre del agente"></div>
             </div>
 
             <div class="acciones-filtros">
@@ -39,9 +82,11 @@
                 <thead>
                     <tr>
                         <th>Oficina</th>
+                        <th>Puesto de retiro</th>
                         <th>Retiró</th>
                         <th>Fecha/Hora Retiro</th>
                         <th>Agente Entrega</th>
+                        <th>Puesto de devolución</th>
                         <th>Devolvió</th> 
                         <th>Fecha Devolución</th>
                         <th>Agente Recibe</th>
@@ -51,12 +96,14 @@
             {% for mov in movimientos %}
             <tr>
                 <td>{{ mov.llave.oficina.nombre }}</td>
+                <td>{{ mov.puesto_entrega.nombre|default:"" }}{% if not mov.puesto_entrega %}{% if mov.agente_entrega.puede_operar_globalmente %}Operación global{% else %}No registrado{% endif %}{% endif %}</td>
                 <td style="font-weight: bold;">
                     {{ mov.autorizado.nombre_completo }}<br>
                     <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
                 </td>
                 <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
                 <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
+                <td>{{ mov.puesto_recibe.nombre|default:"" }}{% if not mov.puesto_recibe %}{% if mov.agente_recibe.puede_operar_globalmente %}Operación global{% elif mov.fecha_devolucion %}No registrado{% else %}—{% endif %}{% endif %}</td>
                 <td style="font-weight: bold;">
                     {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
                     {% if mov.autorizado_devolucion %}

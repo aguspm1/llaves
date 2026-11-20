@@ -1,0 +1,196 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Bicicletero | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'bicicletero' %}" class="activo">Bicicletero</a>
+                {% if control_automotor_habilitado %}
+                <a href="{% url 'control_automotor' %}">Control Automotor</a>
+                {% endif %}
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
+                        {% if control_automotor_habilitado %}
+                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
+                        {% endif %}
+                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                    </div>
+                </div>
+                {% if user.es_admin %}
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <div class="cabecera-dashboard">
+            <div>
+                <h2 class="titulo-dashboard">Bicicletero</h2>
+                <p class="subtitulo-dashboard">8 espacios | {{ puesto_actual }}</p>
+            </div>
+        </div>
+
+        <section class="seccion-bicicletero">
+            <h3>Estado de los números</h3>
+            <div class="grilla-bicicletero">
+                {% for espacio in espacios %}
+                    {% if espacio.registro %}
+                    <div class="tarjeta-espacio espacio-asignado">
+                        <div class="resumen-espacio">
+                            <span class="numero-espacio">Espacio {{ espacio.numero }}</span>
+                            <span class="badge badge-naranja">Asignado</span>
+                        </div>
+                        <form method="post" class="form-espacio form-devolucion">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="devolver">
+                            <input type="hidden" name="numero" value="{{ espacio.numero }}">
+                            <button type="submit" class="btn-primario btn-pequeno btn-devolver">Confirmar devolución</button>
+                        </form>
+                    </div>
+                    {% else %}
+                        <button type="button" class="boton-espacio espacio-disponible" data-asignar-espacio="{{ espacio.numero }}">
+                        <span class="numero-espacio">Espacio {{ espacio.numero }}</span>
+                        <span class="badge badge-verde">Disponible</span>
+                    </button>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </section>
+
+        <div id="modal-entrega-bicicletero" class="modal-overlay {% if not abrir_modal_entrega %}oculto{% endif %}">
+            <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-entrega-bicicletero">
+                <div class="modal-cabecera">
+                    <h3 id="titulo-entrega-bicicletero">Registrar entrega — Espacio <span id="numero-entrega-bicicletero">{{ form_entrega.numero.value|default:"-" }}</span></h3>
+                    <button type="button" class="btn-cerrar-modal" aria-label="Cerrar">&times;</button>
+                </div>
+                <form method="post" id="formulario-entrega">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="entregar">
+                    {{ form_entrega.numero.as_hidden }}
+                    {{ form_entrega.numero.errors }}
+                    <div class="modal-cuerpo">
+                        {% for field in form_entrega %}
+                        {% if field.name != 'numero' %}
+                        <div class="campo-form">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {{ field.errors }}
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+                        <p class="ayuda-form">El sector es obligatorio para el personal de la biblioteca.</p>
+                    </div>
+                    <div class="modal-pie">
+                        <button type="button" class="btn-secundario" id="btn-cancelar-entrega">Cancelar</button>
+                        <button type="submit" class="btn-primario">Registrar entrega</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="modal-confirmar-devolucion" class="modal-overlay oculto">
+            <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar-devolucion">
+                <div class="modal-cabecera">
+                    <h3 id="titulo-confirmar-devolucion">Confirmar devolución</h3>
+                    <button type="button" class="btn-cerrar-modal" data-cancelar-devolucion aria-label="Cerrar">&times;</button>
+                </div>
+                <div class="modal-cuerpo">
+                    <p id="mensaje-confirmar-devolucion">¿Está seguro de confirmar la devolución?</p>
+                </div>
+                <div class="modal-pie">
+                    <button type="button" class="btn-secundario" data-cancelar-devolucion>Cancelar</button>
+                    <button type="button" class="btn-primario" id="btn-confirmar-devolucion">Confirmar devolución</button>
+                </div>
+            </div>
+        </div>
+    </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const modalEntrega = document.getElementById('modal-entrega-bicicletero');
+    let botonEspacioSeleccionado = null;
+
+    document.querySelectorAll('[data-asignar-espacio]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const numero = document.getElementById('id_numero');
+            const nombre = document.getElementById('id_nombre');
+            const numeroTitulo = document.getElementById('numero-entrega-bicicletero');
+            if (!numero || !nombre || !numeroTitulo || !modalEntrega) return;
+            botonEspacioSeleccionado = button;
+            numero.value = button.dataset.asignarEspacio;
+            numeroTitulo.textContent = button.dataset.asignarEspacio;
+            modalEntrega.classList.remove('oculto');
+            nombre.focus();
+        });
+    });
+
+    document.getElementById('btn-cancelar-entrega').addEventListener('click', () => {
+        modalEntrega.classList.add('oculto');
+        if (botonEspacioSeleccionado) botonEspacioSeleccionado.focus();
+    });
+
+    document.querySelectorAll('.form-devolucion').forEach((formulario) => {
+        formulario.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const numero = formulario.querySelector('[name="numero"]').value;
+            const modal = document.getElementById('modal-confirmar-devolucion');
+            const mensaje = document.getElementById('mensaje-confirmar-devolucion');
+            const confirmar = document.getElementById('btn-confirmar-devolucion');
+            if (!modal || !mensaje || !confirmar) return;
+            formularioPendienteDevolucion = formulario;
+            mensaje.textContent = `¿Está seguro de confirmar la devolución del espacio ${numero}?`;
+            modal.classList.remove('oculto');
+            confirmar.focus();
+        });
+    });
+
+    let formularioPendienteDevolucion = null;
+    const modalDevolucion = document.getElementById('modal-confirmar-devolucion');
+    const botonConfirmarDevolucion = document.getElementById('btn-confirmar-devolucion');
+    const cerrarModalDevolucion = () => {
+        modalDevolucion.classList.add('oculto');
+        if (formularioPendienteDevolucion) {
+            formularioPendienteDevolucion.querySelector('button[type="submit"]').focus();
+        }
+        formularioPendienteDevolucion = null;
+    };
+
+    document.querySelectorAll('[data-cancelar-devolucion]').forEach((button) => {
+        button.addEventListener('click', cerrarModalDevolucion);
+    });
+
+    modalDevolucion.addEventListener('click', (event) => {
+        if (event.target === modalDevolucion) cerrarModalDevolucion();
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !modalDevolucion.classList.contains('oculto')) {
+            cerrarModalDevolucion();
+        }
+    });
+
+    botonConfirmarDevolucion.addEventListener('click', () => {
+        if (formularioPendienteDevolucion) formularioPendienteDevolucion.submit();
+    });
+</script>
+{% endblock %}

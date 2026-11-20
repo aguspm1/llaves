@@ -86,10 +86,16 @@
                                                                 <div>
                                                                     <strong>{{ persona.nombre_completo }}</strong>
                                                                     <span>{{ persona.get_tipo_display }}</span>
+                                                                    {% if persona.es_chofer %}
+                                                                    <span>Chofer{% if persona.destino_libre %} — destino libre{% endif %}</span>
+                                                                    {% endif %}
                                                                 </div>
                                                                 <div style="display: flex; gap: 8px;">
                                                                     <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
-                                                                    <a href="{% url 'eliminar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Eliminar autorizado?');">X</a>
+                                                                    <form method="post" action="{% url 'eliminar_autorizado' persona.id %}" onsubmit="return confirm('¿Eliminar autorizado?');">
+                                                                        {% csrf_token %}
+                                                                        <button type="submit" class="link-peligro">X</button>
+                                                                    </form>
                                                                 </div>
                                                             </li>
                                                             {% endfor %}
@@ -151,10 +157,16 @@
                                     <li style="padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
                                         <div>
                                             <strong>{{ persona.nombre_completo }}</strong> <span style="margin-left: 10px;">Legajo: {{ persona.legajo }}</span>
+                                            {% if persona.es_chofer %}
+                                            <span>Chofer{% if persona.destino_libre %} — destino libre{% endif %}</span>
+                                            {% endif %}
                                         </div>
                                         <div style="display: flex; gap: 12px;">
                                             <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
-                                            <a href="{% url 'eliminar_autorizado' persona.id %}" class="link-peligro" onclick="return confirm('¿Eliminar a este usuario definitivamente?');">Eliminar</a>
+                                            <form method="post" action="{% url 'eliminar_autorizado' persona.id %}" onsubmit="return confirm('¿Eliminar a este usuario definitivamente?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="link-peligro">Eliminar</button>
+                                            </form>
                                         </div>
                                     </li>
                                     {% endfor %}
@@ -164,6 +176,38 @@
                             {% endif %}
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <section class="seccion-configuracion" style="margin-top: 20px;">
+                <div class="cabecera-tabla-acciones">
+                    <h3>Choferes habilitados</h3>
+                    <span>{{ conductores|length }} personas</span>
+                </div>
+                <div class="contenedor-tabla">
+                    <table>
+                        <thead>
+                            <tr><th>Nombre</th><th>Vínculo / oficina</th><th>Destino</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for persona in conductores %}
+                            <tr>
+                                <td>{{ persona.nombre_completo }}</td>
+                                <td>{{ persona.get_tipo_display }}{% if persona.oficina %} — {{ persona.oficina.nombre }}{% endif %}</td>
+                                <td>{% if persona.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</td>
+                                <td>
+                                    <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                    <form method="post" action="{% url 'archivar_autorizado' persona.id %}" style="display: inline;">
+                                        {% csrf_token %}
+                                        <button type="submit" class="link-peligro">Archivar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4" class="mensaje-vacio">Todavía no hay personas habilitadas como choferes.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </section>
 
@@ -328,6 +372,15 @@
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
             const campoLegajo = document.querySelector('#modal-autorizado #campo-auth-legajo');
             const campoDni = document.querySelector('#modal-autorizado #campo-auth-dni');
+            const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
+            const destinoLibre = document.querySelector('#modal-autorizado #campo-auth-destino_libre');
+
+            if (esChofer && destinoLibre) {
+                destinoLibre.style.display = esChofer.checked ? 'block' : 'none';
+                if (!esChofer.checked) {
+                    document.querySelector('#modal-autorizado #id_destino_libre').checked = false;
+                }
+            }
             
             if(selectTipo.value === 'PERSONAL' || selectTipo.value === 'MAESTRANZA') {
                 campoLegajo.style.display = 'block';
@@ -341,6 +394,8 @@
         document.addEventListener('DOMContentLoaded', () => {
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
             if(selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
+            const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
+            if(esChofer) esChofer.addEventListener('change', ajustarCamposAutorizado);
         });
     </script>
 {% endblock %}

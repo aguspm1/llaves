@@ -1,0 +1,146 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Historial Automotor | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                {% if bicicletero_habilitado %}
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'bicicletero' %}">Bicicletero</a>
+                {% endif %}
+                <a href="{% url 'control_automotor' %}">Control Automotor</a>
+                <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                        Historial
+                    </button>
+                    <div class="submenu-historial" id="submenu-historial">
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
+                        {% endif %}
+                        {% if control_automotor_habilitado %}
+                        <a href="{% url 'historial_automotor' %}" class="activo">Control Automotor</a>
+                        {% endif %}
+                        {% if bicicletero_habilitado %}
+                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% if user.es_admin %}
+                <a href="{% url 'registrar_usuario' %}">Nuevo Usuario</a>
+                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Historial de Control Automotor</h2>
+                <p class="subtitulo-pagina">Salidas y devoluciones | {{ puesto_actual }}</p>
+            </div>
+            <div style="display: flex; gap: 12px;">
+                <a href="{% url 'control_automotor' %}" class="btn-secundario">Volver a Control Automotor</a>
+                {% if user.es_admin %}
+                <a href="{% url 'exportar_historial_automotor_pdf' %}?{{ export_query }}" class="btn-primario">Exportar PDF</a>
+                <a href="{% url 'exportar_historial_automotor_excel' %}?{{ export_query }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
+                {% endif %}
+            </div>
+        </header>
+
+        <form method="GET" class="tarjeta-form" style="margin-bottom: 24px;">
+            <div class="grilla-filtros">
+                <div class="campo-form">
+                    <label for="fecha_inicio">Desde fecha de salida:</label>
+                    <input type="date" id="fecha_inicio" name="fecha_inicio" value="{{ fecha_inicio }}">
+                </div>
+                <div class="campo-form">
+                    <label for="fecha_fin">Hasta fecha de salida:</label>
+                    <input type="date" id="fecha_fin" name="fecha_fin" value="{{ fecha_fin }}">
+                </div>
+                <div class="campo-form">
+                    <label for="auto">Auto:</label>
+                    <input type="number" min="1" id="auto" name="auto" value="{{ auto }}" placeholder="Número">
+                </div>
+                <div class="campo-form">
+                    <label for="chofer">Chofer:</label>
+                    <input type="text" id="chofer" name="chofer" value="{{ chofer }}" placeholder="Nombre del chofer">
+                </div>
+                <div class="campo-form">
+                    <label for="destino">Destino:</label>
+                    <input type="text" id="destino" name="destino" value="{{ destino }}" placeholder="Destino">
+                </div>
+                <div class="campo-form">
+                    <label for="agente_entrega">Agente entrega:</label>
+                    <input type="text" id="agente_entrega" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente">
+                </div>
+                <div class="campo-form">
+                    <label for="agente_recibe">Agente recibe:</label>
+                    <input type="text" id="agente_recibe" name="agente_recibe" value="{{ agente_recibe }}" placeholder="Nombre del agente">
+                </div>
+            </div>
+            <div class="acciones-filtros">
+                <a href="{% url 'historial_automotor' %}" class="btn-secundario">Limpiar filtros</a>
+                <button type="submit" class="btn-primario">Aplicar filtros</button>
+            </div>
+        </form>
+
+        <section class="contenedor-tabla">
+            <div class="cabecera-tabla-acciones">
+                <h3>Movimientos registrados ({{ page_obj.paginator.count }})</h3>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Auto / patente</th>
+                        <th>Chofer salida</th>
+                        <th>Destino</th>
+                        <th>Agente y fecha de salida</th>
+                        <th>Chofer devolución</th>
+                        <th>Llave devuelta</th>
+                        <th>Agente y fecha de devolución</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for movimiento in page_obj %}
+                    <tr>
+                        <td>{{ movimiento.auto.nombre_visible }}<br><small>{{ movimiento.auto.patente|default:"Patente pendiente" }}</small></td>
+                        <td>{{ movimiento.chofer_salida.nombre_completo }}</td>
+                        <td>{% if movimiento.destino %}{{ movimiento.destino }}{% else %}Destino libre{% endif %}</td>
+                        <td>{{ movimiento.agente_entrega.get_full_name|default:"—" }}<br>{{ movimiento.fecha_salida|date:"d/m/Y H:i" }}</td>
+                        <td>{{ movimiento.chofer_devolucion.nombre_completo|default:"En uso" }}</td>
+                        <td>{% if movimiento.fecha_devolucion %}{% if movimiento.llave_devuelta %}Sí{% else %}No{% endif %}{% else %}—{% endif %}</td>
+                        <td>{{ movimiento.agente_recibe.get_full_name|default:"—" }}<br>{{ movimiento.fecha_devolucion|date:"d/m/Y H:i"|default:"En uso" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="mensaje-vacio">Todavía no hay movimientos registrados.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {% if page_obj.has_other_pages %}
+        <nav class="paginacion" aria-label="Paginación del historial automotor">
+            {% if page_obj.has_previous %}
+            <a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+            <a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </main>
+{% endblock %}

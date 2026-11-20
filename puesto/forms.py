@@ -1,5 +1,8 @@
 from django import forms
-from .models import Edificio, Oficina, PuestoSeguridad, Llave, Usuario, Autorizado
+from .models import (
+    Auto, Autorizado, Chofer, Edificio, Llave, Oficina, PuestoSeguridad,
+    Usuario,
+)
 
 class RegistroUsuarioForm(forms.ModelForm):
     ROL_CHOICES = [
@@ -11,8 +14,14 @@ class RegistroUsuarioForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ['rol', 'dni', 'first_name', 'last_name', 'legajo', 'turno']
+        fields = [
+            'rol', 'nivel_jerarquico', 'departamento', 'division',
+            'dni', 'first_name', 'last_name', 'legajo', 'turno',
+        ]
         labels = {
+            'nivel_jerarquico': 'Cargo jerárquico',
+            'departamento': 'Departamento',
+            'division': 'División / equipo a cargo',
             'dni': 'Número de DNI',
             'first_name': 'Nombre',
             'last_name': 'Apellido',
@@ -36,6 +45,9 @@ class RegistroUsuarioForm(forms.ModelForm):
         rol = cleaned_data.get('rol')
         legajo = cleaned_data.get('legajo')
         turno = cleaned_data.get('turno')
+        nivel_jerarquico = cleaned_data.get('nivel_jerarquico')
+        departamento = cleaned_data.get('departamento')
+        division = cleaned_data.get('division')
         
         if rol in ['AGENTE', 'AGENTE_CONTRATADO']:
             if not turno:
@@ -48,9 +60,24 @@ class RegistroUsuarioForm(forms.ModelForm):
             # Si es contratado, blanqueamos el legajo para que no se guarde basura
             if rol == 'AGENTE_CONTRATADO':
                 cleaned_data['legajo'] = None
+
+            if nivel_jerarquico == 'SUBDIRECTOR':
+                cleaned_data['departamento'] = ''
+                cleaned_data['division'] = ''
+            elif nivel_jerarquico == 'JEFE_DEPARTAMENTO':
+                if not departamento:
+                    self.add_error('departamento', 'Seleccione el departamento a cargo.')
+                cleaned_data['division'] = ''
+            elif nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']:
+                if not division:
+                    self.add_error('division', 'Seleccione la división o equipo al que pertenece.')
+                cleaned_data['departamento'] = Usuario.DIVISION_DEPARTAMENTO.get(division, '')
         else:
             cleaned_data['legajo'] = None
             cleaned_data['turno'] = None
+            cleaned_data['nivel_jerarquico'] = 'AGENTE'
+            cleaned_data['departamento'] = ''
+            cleaned_data['division'] = ''
             
         return cleaned_data
 
@@ -67,10 +94,15 @@ class RegistroUsuarioForm(forms.ModelForm):
 class AutorizadoForm(forms.ModelForm):
     class Meta:
         model = Autorizado
-        fields = ['nombre_completo', 'tipo', 'oficina', 'legajo', 'dni']
+        fields = [
+            'nombre_completo', 'tipo', 'oficina', 'legajo', 'dni',
+            'es_chofer', 'destino_libre',
+        ]
         labels = {
             'nombre_completo': 'Nombre y Apellido', 'tipo': 'Tipo de Vínculo',
             'oficina': 'Oficina', 'legajo': 'Número de Legajo', 'dni': 'Número de DNI',
+            'es_chofer': 'También está habilitado como chofer',
+            'destino_libre': 'Puede viajar con destino libre',
         }
         
     def __init__(self, *args, **kwargs):
@@ -102,12 +134,157 @@ class AutorizadoForm(forms.ModelForm):
             cleaned_data['oficina'] = None
             cleaned_data['dni'] = None
         elif tipo == 'EXTERNO':
-            if not oficina: self.add_error('oficina', 'Seleccione la oficina para el contratado.')
-            if not dni: self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
+            if not oficina and not cleaned_data.get('es_chofer'):
+                self.add_error('oficina', 'Seleccione la oficina para el contratado.')
+            if not dni and not cleaned_data.get('es_chofer'):
+                self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
             cleaned_data['legajo'] = None
 
+        if not cleaned_data.get('es_chofer'):
+            cleaned_data['destino_libre'] = False
+
         return cleaned_data
-    
+
+    def save(self, commit=True):
+        autorizado = super().save(commit=commit)
+        if not commit:
+            return autorizado
+
+        if autorizado.es_chofer:
+            Chofer.objects.update_or_create(
+                autorizado=autorizado,
+                defaults={
+                    'nombre_completo': autorizado.nombre_completo,
+                    'destino_libre': autorizado.destino_libre,
+                    'activo': autorizado.activo,
+                },
+            )
+        else:
+            Chofer.objects.filter(autorizado=autorizado).update(
+                activo=autorizado.activo
+            )
+        return autorizado
+
+
+class DatosUsuarioBicicleteroForm(forms.Form):
+    nombre = forms.CharField(max_length=100, label='Nombre')
+    apellido = forms.CharField(max_length=100, label='Apellido')
+    dni = forms.CharField(max_length=20, label='DNI')
+    es_personal = forms.TypedChoiceField(
+        label='¿Es personal de la biblioteca?',
+        choices=[(True, 'Sí'), (False, 'No')],
+        coerce=lambda value: value == 'True',
+    )
+    sector = forms.CharField(max_length=150, label='Sector', required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('es_personal') and not cleaned_data.get('sector', '').strip():
+            self.add_error('sector', 'Indique el sector para personal de la biblioteca.')
+        return cleaned_data
+
+
+class EntregaBicicleteroForm(DatosUsuarioBicicleteroForm):
+    numero = forms.TypedChoiceField(
+        label='Número',
+        coerce=int,
+    )
+
+    def __init__(self, *args, numeros_disponibles=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['numero'].choices = [
+            (numero, str(numero)) for numero in (numeros_disponibles or [])
+        ]
+        self.order_fields(['numero', 'nombre', 'apellido', 'dni', 'es_personal', 'sector'])
+
+
+class AutoAutomotorForm(forms.ModelForm):
+    class Meta:
+        model = Auto
+        fields = ['marca', 'modelo', 'patente']
+        labels = {
+            'marca': 'Marca',
+            'modelo': 'Modelo',
+            'patente': 'Patente',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+            field.required = True
+
+class SalidaAutomotorForm(forms.Form):
+    chofer = forms.ModelChoiceField(
+        queryset=Chofer.objects.none(),
+        label='Chofer',
+        empty_label='Seleccione un chofer',
+    )
+    destino = forms.CharField(max_length=250, label='Destino', required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from django.db.models import Q
+        self.fields['chofer'].queryset = Chofer.objects.filter(
+            activo=True,
+        ).filter(
+            Q(autorizado__isnull=True)
+            | Q(autorizado__es_chofer=True, autorizado__activo=True)
+        ).select_related('autorizado').order_by('nombre_completo')
+        self.fields['chofer'].widget.attrs.update({
+            'class': 'input-formulario',
+            'id': 'id_chofer_salida',
+        })
+        self.fields['destino'].widget.attrs.update({'class': 'input-formulario'})
+
+    def clean(self):
+        cleaned_data = super().clean()
+        chofer = cleaned_data.get('chofer')
+        destino = (cleaned_data.get('destino') or '').strip()
+        destino_libre = (
+            chofer.autorizado.destino_libre
+            if chofer and chofer.autorizado_id else
+            chofer.destino_libre if chofer else False
+        )
+        if chofer and destino_libre:
+            cleaned_data['destino'] = ''
+        elif chofer and not destino:
+            self.add_error('destino', 'El destino es obligatorio para este chofer.')
+        else:
+            cleaned_data['destino'] = destino
+        return cleaned_data
+
+
+class DevolucionAutomotorForm(forms.Form):
+    chofer = forms.ModelChoiceField(
+        queryset=Chofer.objects.none(),
+        label='Chofer que devuelve',
+        empty_label='Seleccione un chofer',
+    )
+    llave_devuelta = forms.TypedChoiceField(
+        label='¿Se entregó la llave del auto?',
+        choices=[('', 'Seleccione'), ('True', 'Sí'), ('False', 'No')],
+        coerce=lambda value: value == 'True',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['chofer'].queryset = Chofer.objects.filter(
+            activo=True
+        ).order_by('nombre_completo')
+        self.fields['chofer'].widget.attrs.update({
+            'class': 'input-formulario',
+            'id': 'id_chofer_devolucion',
+        })
+        self.fields['llave_devuelta'].widget.attrs.update({
+            'class': 'input-formulario',
+        })
+
 
 class EdificioForm(forms.ModelForm):
     class Meta:

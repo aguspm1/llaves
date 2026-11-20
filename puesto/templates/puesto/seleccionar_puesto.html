@@ -16,5 +16,9 @@
             </select>
             <button type="submit" class="btn-login">Continuar</button>
         </form>
+        {% if user.puede_operar_automotor_globalmente and not user.puede_operar_globalmente %}
+        <p>También puedes acceder al control automotor global sin seleccionar un puesto.</p>
+        <a href="{% url 'control_automotor' %}" class="btn-secundario">Ir a Control Automotor</a>
+        {% endif %}
     </div>
 {% endblock %}
