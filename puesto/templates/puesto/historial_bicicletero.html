@@ -26,6 +26,9 @@
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
                         {% endif %}
+                        {% if user.es_jefatura_operativa %}
+                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -107,14 +110,16 @@
                 <thead>
                     <tr>
                         <th>Fecha y hora de entrega</th>
-                        <th>Número</th>
-                        <th>Usuario</th>
+                        <th>Espacio</th>
+                        <th>Quién retiró</th>
                         <th>DNI</th>
                         <th>Personal / Sector</th>
-                        <th>Puesto de entrega</th>
-                        <th>Puesto de devolución</th>
                         <th>Agente de entrega</th>
-                        <th>Agente y fecha de devolución</th>
+                        <th>Fecha y hora de devolución</th>
+                        <th>Quién devolvió</th>
+                        <th>DNI de quien devolvió</th>
+                        <th>Personal / Sector</th>
+                        <th>Agente que recibió</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -125,13 +130,27 @@
                         <td>{{ registro.nombre_entrega }} {{ registro.apellido_entrega }}</td>
                         <td>{{ registro.dni_entrega }}</td>
                         <td>{% if registro.es_personal_entrega %}Sí — {{ registro.sector_entrega }}{% else %}No{% endif %}</td>
-                        <td>{{ registro.puesto_entrega.nombre|default:"—" }}</td>
-                        <td>{{ registro.puesto_recibe.nombre|default:"—" }}</td>
                         <td>{{ registro.agente_entrega.get_full_name|default:"—" }}</td>
-                        <td>{{ registro.agente_recibe.get_full_name|default:"—" }}<br>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
+                        <td>{{ registro.fecha_devolucion|date:"d/m/Y H:i" }}</td>
+                        <td>
+                            {% if registro.nombre_devolucion or registro.apellido_devolucion %}
+                            {{ registro.nombre_devolucion }} {{ registro.apellido_devolucion }}
+                            {% else %}No registrado{% endif %}
+                        </td>
+                        <td>{{ registro.dni_devolucion|default:"—" }}</td>
+                        <td>
+                            {% if registro.es_personal_devolucion is True %}
+                            Sí — {{ registro.sector_devolucion }}
+                            {% elif registro.es_personal_devolucion is False %}
+                            No
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>{{ registro.agente_recibe.get_full_name|default:"—" }}</td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="8" class="mensaje-vacio">Todavía no hay devoluciones registradas.</td></tr>
+                    <tr><td colspan="11" class="mensaje-vacio">Todavía no hay devoluciones registradas.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

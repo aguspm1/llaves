@@ -28,6 +28,9 @@
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
                         {% endif %}
+                        {% if user.es_jefatura_operativa %}
+                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}

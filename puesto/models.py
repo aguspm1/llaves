@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.utils import timezone
 
 # --- 1. CONFIGURACIÓN DE ROLES Y EDIFICIOS ---
 class Edificio(models.Model):
@@ -169,6 +170,53 @@ class RegistroMovimiento(models.Model):
     )
     fecha_retiro = models.DateTimeField(auto_now_add=True)
     fecha_devolucion = models.DateTimeField(null=True, blank=True)
+
+
+class ReporteLlave(models.Model):
+    llave = models.ForeignKey(
+        Llave, on_delete=models.PROTECT, related_name='reportes'
+    )
+    reportante = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='reportes_llave_generados',
+    )
+    reportante_nombre = models.CharField(max_length=150)
+    motivo = models.TextField()
+    fecha_reporte = models.DateTimeField(auto_now_add=True)
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+    cerrado_por = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='reportes_llave_cerrados',
+    )
+    motivo_cierre = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-fecha_reporte']
+        verbose_name = 'reporte de llave'
+        verbose_name_plural = 'reportes de llaves'
+
+    def __str__(self):
+        return f'{self.llave.codigo_nfc} — {self.motivo}'
+
+
+class RevisionReporteLlave(models.Model):
+    reporte = models.ForeignKey(
+        ReporteLlave, on_delete=models.CASCADE, related_name='revisiones'
+    )
+    revisor = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='revisiones_reportes_llave',
+    )
+    revisor_nombre = models.CharField(max_length=150)
+    fecha_revision = models.DateTimeField(
+        default=timezone.now, editable=False
+    )
+    comentario = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['fecha_revision']
+        verbose_name = 'revisión de reporte de llave'
+        verbose_name_plural = 'revisiones de reportes de llaves'
 
 
 class RegistroBicicletero(models.Model):

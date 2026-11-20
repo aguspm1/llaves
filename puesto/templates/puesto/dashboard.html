@@ -32,6 +32,9 @@
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
                         {% endif %}
+                        {% if user.es_jefatura_operativa %}
+                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -66,7 +69,11 @@
 
         {% if solo_lectura_global and llaves_habilitado %}
         <div class="aviso-solo-lectura" role="status">
+            {% if user.es_admin %}
+            Vista de consulta. El personal administrativo no puede entregar ni recibir llaves.
+            {% else %}
             Vista de consulta. Para operar, elija un puesto en el menú lateral.
+            {% endif %}
         </div>
         {% endif %}
 
@@ -119,6 +126,9 @@
                                 <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
                                     {% for llave in grupo.list %}
                                     <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                    {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
+                                    <span class="badge badge-llave-reportada">Reportada</span>
+                                    {% endif %}
                                     {% endfor %}
                                 </div>
                                 <span class="badge badge-verde">{{ grupo.list|length }} Disponible{{ grupo.list|length|pluralize }}</span>
@@ -138,7 +148,13 @@
                                 <h4>{{ grupo.grouper.nombre }}</h4>
                                 <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
                                     {% for llave in grupo.list %}
-                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                    <div class="llave-en-uso">
+                                        <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                        {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
+                                        <span class="badge badge-llave-reportada">Reportada</span>
+                                        {% endif %}
+                                        {% include 'puesto/_form_reporte_llave.html' with llave=llave %}
+                                    </div>
                                     {% endfor %}
                                 </div>
                                 <span class="badge badge-naranja">{{ grupo.list|length }} En Uso</span>
@@ -170,6 +186,9 @@
                         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
                             {% for llave in grupo.list %}
                                 <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
+                                <span class="badge badge-llave-reportada">Reportada</span>
+                                {% endif %}
                             {% endfor %}
                         </div>
                         
@@ -194,7 +213,13 @@
                         
                         <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
                             {% for llave in grupo.list %}
-                                <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                <div class="llave-en-uso">
+                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
+                                    {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
+                                    <span class="badge badge-llave-reportada">Reportada</span>
+                                    {% endif %}
+                                    {% include 'puesto/_form_reporte_llave.html' with llave=llave %}
+                                </div>
                             {% endfor %}
                         </div>
                         
@@ -208,6 +233,27 @@
             </section>
             
         </div>
+
+            <div id="modal-reporte-llave" class="modal-overlay oculto">
+                <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-reporte-llave">
+                    <div class="modal-cabecera">
+                        <h3 id="titulo-modal-reporte-llave">Reportar llave</h3>
+                        <button type="button" class="btn-cerrar-modal" aria-label="Cerrar">&times;</button>
+                    </div>
+                    <form id="form-reporte-llave" method="post">
+                        {% csrf_token %}
+                        <div class="modal-cuerpo">
+                            <p>Describa el motivo del reporte.</p>
+                            <label for="motivo-reporte-llave">Motivo</label>
+                            <textarea id="motivo-reporte-llave" name="motivo" rows="5" required></textarea>
+                        </div>
+                        <div class="modal-pie">
+                            <button type="button" class="btn-secundario btn-cerrar-modal">Cancelar</button>
+                            <button type="submit" class="btn-primario">Enviar reporte</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         {% endif %}
         {% endif %}
 
@@ -243,5 +289,21 @@
 {% block scripts %}
 {% if operaciones_habilitadas %}
 <script src="{% static 'puesto/js/escaner.js' %}?v=3"></script>
+<script>
+    const modalReporteLlave = document.getElementById('modal-reporte-llave');
+    const formularioReporteLlave = document.getElementById('form-reporte-llave');
+    const tituloReporteLlave = document.getElementById('titulo-modal-reporte-llave');
+    const motivoReporteLlave = document.getElementById('motivo-reporte-llave');
+
+    document.querySelectorAll('.btn-abrir-reporte-llave').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            formularioReporteLlave.action = boton.dataset.reporteUrl;
+            tituloReporteLlave.textContent = `Reportar llave ${boton.dataset.codigo}`;
+            motivoReporteLlave.value = '';
+            modalReporteLlave.classList.remove('oculto');
+            motivoReporteLlave.focus();
+        });
+    });
+</script>
 {% endif %}
 {% endblock %}

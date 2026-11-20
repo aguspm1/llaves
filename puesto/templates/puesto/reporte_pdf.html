@@ -3,60 +3,59 @@
 {% block styles %}
 <style>
     @page { size: A4 landscape; margin: 1.2cm; }
-    table { font-size: 8px; }
-    th, td { padding: 5px; }
+    table { font-size: 7px; table-layout: fixed; }
+    th, td { padding: 3px; }
+    .sector-cell { font-size: 6px; line-height: 1.1; }
 </style>
 {% endblock %}
 {% block content %}
     <h1>Auditoría: Historial de Movimiento de Llaves</h1>
-    <div style="margin-bottom: 20px;">
-        <h2 style="color: #333; margin-bottom: 4px; font-size: 18px;">{{ nombre_edificio }}</h2>
-        <p style="color: #666; font-size: 14px; margin-top: 0; font-style: italic;">Puesto: {{ nombre_puesto }}</p>
-    </div>
-
     <div class="fecha-reporte">Reporte generado el: {% now "d/m/Y H:i" %}</div>
 
 
     <table>
         <thead>
             <tr>
-                <th>Oficina</th>
-                <th>Puesto Retiro</th>
-                <th>Retiró (Autorizado)</th>
-                <th>Fecha y Hora Retiro</th>
-                <th>Agente Entrega</th>
-                <th>Puesto Devolución</th>
-                <th>Devolvió (Autorizado)</th> <th>Fecha Devolución</th>
-                <th>Agente Recibe</th>
+                <th>Fecha y hora de retiro</th>
+                <th>Código de llave</th>
+                <th>Sector</th>
+                <th>Retiró (Maestranza indicada)</th>
+                <th>Legajo de quien retiró</th>
+                <th>Agente que entregó</th>
+                <th>Fecha y hora de devolución</th>
+                <th>Devuelta por</th>
+                <th>Legajo de quien devolvió</th>
+                <th>Agente que recibió</th>
             </tr>
         </thead>
-<tbody>
-                    {% for mov in movimientos %}
-                    <tr>
-                        <td><strong>{{ mov.llave.oficina.nombre }}</strong></td>
-                        <td>{% if mov.puesto_entrega %}{{ mov.puesto_entrega.nombre }}{% elif mov.agente_entrega.puede_operar_globalmente %}Operación global{% else %}No registrado{% endif %}</td>
-                        <td style="font-weight: bold;">
-                            {{ mov.autorizado.nombre_completo }}<br>
-                            <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
-                        </td>
-                        <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
-                        <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
-                        <td>{% if mov.puesto_recibe %}{{ mov.puesto_recibe.nombre }}{% elif mov.agente_recibe.puede_operar_globalmente %}Operación global{% elif mov.fecha_devolucion %}No registrado{% else %}—{% endif %}</td>
-                        <td style="font-weight: 600;">
-                            {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
-                            {% if mov.autorizado_devolucion %}
-                                <br><span style="font-size: 12px; color: #64748b; font-weight: normal;">Legajo: {{ mov.autorizado_devolucion.legajo|default:"-" }}</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if mov.fecha_devolucion %} {{ mov.fecha_devolucion|date:"d/m/Y H:i" }}
-                            {% else %} <span class="badge badge-naranja">En Uso</span> {% endif %}
-                        </td>
-                        <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="9" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
-                    {% endfor %} 
-                </tbody>
+        <tbody>
+            {% for mov in movimientos %}
+            <tr>
+                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                <td>{{ mov.llave.codigo_nfc }}</td>
+                <td class="sector-cell">
+                    {{ mov.llave.oficina.nombre }}<br>
+                    <small>{{ mov.llave.oficina.edificio.nombre }}</small>
+                </td>
+                <td>{{ mov.autorizado.nombre_completo }}{% if mov.autorizado.tipo == 'MAESTRANZA' %} (Maestranza){% endif %}</td>
+                <td>{{ mov.autorizado.legajo|default:"No registrado" }}</td>
+                <td>{{ mov.agente_entrega.get_full_name|default:"—" }}</td>
+                <td>{% if mov.fecha_devolucion %}{{ mov.fecha_devolucion|date:"d/m/Y H:i" }}{% else %}En uso{% endif %}</td>
+                <td>
+                    {% if mov.autorizado_devolucion %}
+                    {{ mov.autorizado_devolucion.nombre_completo }}{% if mov.autorizado_devolucion.tipo == 'MAESTRANZA' %} (Maestranza){% endif %}
+                    {% elif mov.fecha_devolucion %}
+                    No registrado
+                    {% else %}
+                    —
+                    {% endif %}
+                </td>
+                <td>{% if mov.fecha_devolucion %}{{ mov.autorizado_devolucion.legajo|default:"No registrado" }}{% else %}—{% endif %}</td>
+                <td>{{ mov.agente_recibe.get_full_name|default:"—" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="10" class="mensaje-vacio" style="text-align: center; padding: 40px;">No se encontraron movimientos.</td></tr>
+            {% endfor %}
+        </tbody>
     </table>
 {% endblock %}

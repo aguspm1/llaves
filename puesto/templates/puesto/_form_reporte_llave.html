@@ -1,0 +1,9 @@
+{% if operaciones_habilitadas %}
+<button
+    type="button"
+    class="btn-secundario btn-abrir-reporte-llave"
+    data-reporte-url="{% url 'reportar_llave' llave.id %}"
+    data-codigo="{{ llave.codigo_nfc }}"
+    aria-label="Reportar llave {{ llave.codigo_nfc }}"
+>Reportar</button>
+{% endif %}

@@ -26,6 +26,9 @@
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
                         {% endif %}
+                        {% if user.es_jefatura_operativa %}
+                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -56,7 +59,11 @@
 
         {% if solo_lectura_global %}
         <div class="aviso-solo-lectura" role="status">
+            {% if user.es_admin %}
+            Vista de consulta. El personal administrativo no puede asignar ni liberar espacios.
+            {% else %}
             Vista de consulta. Para operar, elija un puesto en el menú lateral.
+            {% endif %}
         </div>
         {% endif %}
 

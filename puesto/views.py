@@ -12,7 +12,8 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Prefetch, Q
+from django.db.models.deletion import ProtectedError
+from django.db.models import Exists, Max, OuterRef, Prefetch, Q
 from django.http import (
     HttpResponse, HttpResponseForbidden, HttpResponseNotAllowed, JsonResponse,
 )
@@ -29,7 +30,8 @@ from django.contrib.staticfiles import finders
 
 from .models import (
     Auto, Autorizado, Chofer, Llave, Oficina, Edificio, PuestoSeguridad,
-    RegistroAutomotor, RegistroBicicletero, RegistroMovimiento, Usuario,
+    RegistroAutomotor, RegistroBicicletero, RegistroMovimiento, ReporteLlave,
+    RevisionReporteLlave, Usuario,
 )
 from .forms import (
     AutoAutomotorForm, AutorizadoForm, DevolucionAutomotorForm,
@@ -67,8 +69,10 @@ def modulo_habilitado(usuario, puesto, nombre_modulo):
 
 
 def puede_operar_modulo(usuario, puesto, nombre_modulo):
-    return usuario.es_admin or (
-        puesto is not None and getattr(puesto, nombre_modulo)
+    return (
+        not usuario.es_admin
+        and puesto is not None
+        and getattr(puesto, nombre_modulo)
     )
 
 
@@ -111,16 +115,58 @@ def nombre_puesto_actual(usuario, puesto):
     return f'Vista Global ({usuario.get_nivel_jerarquico_display()})'
 
 
-def nombre_puesto_movimiento(movimiento, tipo):
-    puesto = getattr(movimiento, f'puesto_{tipo}')
-    if puesto:
-        return puesto.nombre
-    if tipo == 'recibe' and not movimiento.fecha_devolucion:
-        return '—'
-    agente = getattr(movimiento, 'agente_entrega' if tipo == 'entrega' else 'agente_recibe')
-    if agente and agente.puede_operar_globalmente:
-        return 'Operación global'
-    return 'No registrado'
+def nombre_y_legajo_autorizado(autorizado):
+    if not autorizado:
+        return '—', '—'
+    nombre = autorizado.nombre_completo
+    if autorizado.tipo == 'MAESTRANZA':
+        nombre = f'{nombre} (Maestranza)'
+    return nombre, autorizado.legajo or 'No registrado'
+
+
+def etiqueta_personal_sector(es_personal, sector):
+    if es_personal is True:
+        return f'Sí — {sector}' if sector else 'Sí'
+    if es_personal is False:
+        return 'No'
+    return '—'
+
+
+def fila_historial_llaves(movimiento):
+    nombre_retiro, legajo_retiro = nombre_y_legajo_autorizado(
+        movimiento.autorizado
+    )
+    if movimiento.autorizado_devolucion:
+        nombre_devolucion, legajo_devolucion = nombre_y_legajo_autorizado(
+            movimiento.autorizado_devolucion
+        )
+    elif movimiento.fecha_devolucion:
+        nombre_devolucion, legajo_devolucion = 'No registrado', 'No registrado'
+    else:
+        nombre_devolucion, legajo_devolucion = 'En uso', '—'
+
+    fecha_retiro = (
+        timezone.localtime(movimiento.fecha_retiro).strftime('%d/%m/%Y %H:%M')
+        if movimiento.fecha_retiro else ''
+    )
+    fecha_devolucion = (
+        timezone.localtime(movimiento.fecha_devolucion).strftime('%d/%m/%Y %H:%M')
+        if movimiento.fecha_devolucion else 'En uso'
+    )
+    oficina = movimiento.llave.oficina
+    return [
+        fecha_retiro,
+        movimiento.llave.codigo_nfc,
+        oficina.nombre,
+        oficina.edificio.nombre,
+        nombre_retiro,
+        legajo_retiro,
+        movimiento.agente_entrega.get_full_name() if movimiento.agente_entrega else '—',
+        fecha_devolucion,
+        nombre_devolucion,
+        legajo_devolucion,
+        movimiento.agente_recibe.get_full_name() if movimiento.agente_recibe else '—',
+    ]
 
 
 def link_callback(uri, rel):
@@ -136,7 +182,7 @@ def filtrar_registros_bicicletero(request):
     registros = RegistroBicicletero.objects.filter(
         fecha_devolucion__isnull=False
     ).select_related(
-        'agente_entrega', 'agente_recibe', 'puesto_entrega', 'puesto_recibe'
+        'agente_entrega', 'agente_recibe'
     ).order_by('-fecha_devolucion')
 
     inicio = request.GET.get('fecha_inicio', '')
@@ -500,6 +546,14 @@ def dashboard_guardia(request):
             Llave.objects.filter(oficina__edificio=puesto.edificio)
             if llaves_habilitado else Llave.objects.none()
         )
+    llaves = llaves.annotate(
+        tiene_reporte=Exists(
+            ReporteLlave.objects.filter(
+                llave_id=OuterRef('pk'),
+                fecha_cierre__isnull=True,
+            )
+        )
+    )
 
     vista_global_tablero = (
         puesto is None and (usuario.es_admin or usuario.es_jefatura_operativa)
@@ -554,12 +608,142 @@ def dashboard_guardia(request):
         ),
         'llaves_habilitado': llaves_habilitado,
         'solo_lectura_global': (
-            usuario.es_jefatura_operativa and puesto is None
+            (usuario.es_admin or usuario.es_jefatura_operativa)
+            and puesto is None
         ),
         'bicicletero_habilitado': bicicletero_habilitado,
         'control_automotor_habilitado': control_automotor_habilitado,
     }
     return render(request, 'puesto/dashboard.html', contexto)
+
+
+@login_required(login_url='login')
+def reportar_llave(request, llave_id):
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
+    puesto = puesto_de_sesion(request)
+    if not puede_operar_modulo(request.user, puesto, 'modulo_llaves'):
+        return HttpResponseForbidden(
+            'Debe tener un puesto habilitado para reportar una llave.'
+        )
+
+    llave = get_object_or_404(
+        Llave,
+        pk=llave_id,
+        estado='En Uso',
+        oficina__edificio_id=puesto.edificio_id,
+    )
+    motivo = request.POST.get('motivo', '').strip()
+    if not motivo:
+        messages.error(request, 'Escriba el motivo del reporte.')
+        return redirect('dashboard')
+
+    nombre_reportante = (
+        request.user.get_full_name().strip() or request.user.dni
+    )
+    ReporteLlave.objects.create(
+        llave=llave,
+        reportante=request.user,
+        reportante_nombre=nombre_reportante,
+        motivo=motivo,
+    )
+    messages.success(request, 'El reporte de llave se envió a las jefaturas.')
+    return redirect('dashboard')
+
+
+@login_required(login_url='login')
+def reportes_llaves(request):
+    if not request.user.es_jefatura_operativa:
+        return HttpResponseForbidden(
+            'Solo la subdirección y las jefaturas pueden revisar reportes.'
+        )
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion', '')
+        if accion == 'cerrar':
+            reporte = get_object_or_404(
+                ReporteLlave,
+                pk=request.POST.get('reporte_id'),
+                fecha_cierre__isnull=True,
+            )
+            reporte.fecha_cierre = timezone.now()
+            reporte.cerrado_por = request.user
+            reporte.motivo_cierre = 'Cierre manual por jefatura'
+            reporte.save(update_fields=[
+                'fecha_cierre', 'cerrado_por', 'motivo_cierre',
+            ])
+            messages.success(request, 'El reporte se cerró y quedó en el historial.')
+            return redirect('reportes_llaves')
+
+        if accion != 'comentario':
+            messages.error(request, 'La acción solicitada no es válida.')
+            return redirect('reportes_llaves')
+
+        comentario = request.POST.get('comentario', '').strip()
+        if not comentario:
+            messages.error(request, 'Ingrese un comentario sobre la acción realizada.')
+            return redirect('reportes_llaves')
+
+        reporte = get_object_or_404(
+            ReporteLlave,
+            pk=request.POST.get('reporte_id'),
+            fecha_cierre__isnull=True,
+        )
+        revisor_nombre = (
+            request.user.get_full_name().strip() or request.user.dni
+        )
+        RevisionReporteLlave.objects.create(
+            reporte=reporte,
+            revisor=request.user,
+            revisor_nombre=revisor_nombre,
+            comentario=comentario,
+        )
+        messages.success(
+            request, 'Se agregó el comentario y el reporte quedó marcado como visto.'
+        )
+        return redirect('reportes_llaves')
+
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET', 'POST'])
+
+    reportes = ReporteLlave.objects.filter(
+        fecha_cierre__isnull=True
+    ).select_related(
+        'llave__oficina__edificio', 'reportante'
+    ).prefetch_related('revisiones')
+    return render(request, 'puesto/reportes_llaves.html', {
+        'reportes': Paginator(reportes, 50).get_page(
+            request.GET.get('page')
+        ),
+        'puesto_actual': nombre_puesto_actual(
+            request.user, puesto_de_sesion(request)
+        ),
+    })
+
+
+@login_required(login_url='login')
+def historial_reportes_llaves(request):
+    if not request.user.es_jefatura_operativa:
+        return HttpResponseForbidden(
+            'Solo la subdirección y las jefaturas pueden consultar el historial de reportes.'
+        )
+
+    reportes = ReporteLlave.objects.filter(
+        fecha_cierre__isnull=False
+    ).select_related(
+        'llave__oficina__edificio', 'reportante', 'cerrado_por'
+    ).prefetch_related('revisiones').order_by(
+        '-fecha_cierre', '-fecha_reporte'
+    )
+    return render(request, 'puesto/historial_reportes_llaves.html', {
+        'reportes': Paginator(reportes, 50).get_page(
+            request.GET.get('page')
+        ),
+        'puesto_actual': nombre_puesto_actual(
+            request.user, puesto_de_sesion(request)
+        ),
+    })
 
 
 @login_required(login_url='login')
@@ -582,7 +766,9 @@ def bicicletero(request):
     )
     if request.method == 'POST' and not operaciones_habilitadas:
         return HttpResponseForbidden(
-            'Seleccione un puesto antes de operar el bicicletero.'
+            'El personal administrativo solo puede consultar el bicicletero.'
+            if request.user.es_admin
+            else 'Seleccione un puesto antes de operar el bicicletero.'
         )
 
     numeros_ocupados = set(
@@ -666,7 +852,8 @@ def bicicletero(request):
         'puesto_actual': nombre_puesto_actual(request.user, puesto),
         'operaciones_habilitadas': operaciones_habilitadas,
         'solo_lectura_global': (
-            request.user.es_jefatura_operativa and puesto is None
+            (request.user.es_admin or request.user.es_jefatura_operativa)
+            and puesto is None
         ),
         'control_automotor_habilitado': tiene_acceso_control_automotor(
             request.user, puesto
@@ -764,25 +951,21 @@ def exportar_historial_bicicletero_excel(request):
     registros, _ = filtrar_registros_bicicletero(request)
     filas = [
         [
+            timezone.localtime(registro.fecha_entrega).strftime('%d/%m/%Y %H:%M'),
             registro.numero,
             f'{registro.nombre_entrega} {registro.apellido_entrega}',
             registro.dni_entrega,
-            'Sí' if registro.es_personal_entrega else 'No',
-            registro.sector_entrega or '-',
-            registro.puesto_entrega.nombre if registro.puesto_entrega else '-',
+            etiqueta_personal_sector(
+                registro.es_personal_entrega, registro.sector_entrega
+            ),
             registro.agente_entrega.get_full_name() if registro.agente_entrega else '-',
-            timezone.localtime(registro.fecha_entrega).strftime('%d/%m/%Y %H:%M'),
+            timezone.localtime(registro.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else '-',
             f'{registro.nombre_devolucion} {registro.apellido_devolucion}'.strip() or '-',
             registro.dni_devolucion or '-',
-            (
-                'Sí' if registro.es_personal_devolucion is True
-                else 'No' if registro.es_personal_devolucion is False
-                else '-'
+            etiqueta_personal_sector(
+                registro.es_personal_devolucion, registro.sector_devolucion
             ),
-            registro.sector_devolucion or '-',
-            registro.puesto_recibe.nombre if registro.puesto_recibe else '-',
             registro.agente_recibe.get_full_name() if registro.agente_recibe else '-',
-            timezone.localtime(registro.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if registro.fecha_devolucion else '-',
         ]
         for registro in registros
     ]
@@ -790,11 +973,10 @@ def exportar_historial_bicicletero_excel(request):
         'historial_bicicletero.xlsx',
         'Historial Bicicletero',
         [
-            'Espacio', 'Nombre entrega', 'DNI entrega', 'Personal entrega',
-            'Sector entrega', 'Puesto entrega', 'Agente entrega', 'Fecha entrega',
-            'Nombre devolución', 'DNI devolución', 'Personal devolución',
-            'Sector devolución', 'Puesto devolución', 'Agente recibe',
-            'Fecha devolución',
+            'Fecha y hora de entrega', 'Espacio', 'Quién retiró', 'DNI',
+            'Personal / sector', 'Agente que entregó',
+            'Fecha y hora de devolución', 'Quién devolvió', 'DNI de quien devolvió',
+            'Personal / sector', 'Agente que recibió',
         ],
         filas,
     )
@@ -876,68 +1058,31 @@ def control_automotor(request):
     operaciones_habilitadas = puede_operar_modulo(
         request.user, puesto, 'modulo_automotor'
     )
+    acciones_configuracion_auto = {
+        'crear_auto', 'editar_auto', 'eliminar_auto', 'restaurar_auto',
+    }
+    if (
+        request.method == 'POST'
+        and request.POST.get('accion') in acciones_configuracion_auto
+    ):
+        return HttpResponseForbidden(
+            'La administración de autos está disponible en Configuración.'
+        )
     if request.method == 'POST' and not operaciones_habilitadas:
         return HttpResponseForbidden(
-            'Seleccione un puesto antes de operar el control automotor.'
+            'El personal administrativo solo puede consultar el control automotor.'
+            if request.user.es_admin
+            else 'Seleccione un puesto antes de operar el control automotor.'
         )
 
-    form_crear_auto = AutoAutomotorForm()
-    form_editar_auto = AutoAutomotorForm()
     form_salida = SalidaAutomotorForm()
     form_devolucion = DevolucionAutomotorForm()
     modal_abierto = ''
-    modal_auto_edicion_abierto = False
     auto_modal = None
-    auto_edicion = None
 
     if request.method == 'POST':
         accion = request.POST.get('accion')
-        acciones_administrativas = {
-            'crear_auto', 'editar_auto', 'eliminar_auto', 'restaurar_auto',
-        }
-        if accion in acciones_administrativas and not request.user.es_admin:
-            return HttpResponseForbidden('Solo la administración puede gestionar los autos.')
-
-        if accion == 'crear_auto':
-            form_crear_auto = AutoAutomotorForm(request.POST)
-            if form_crear_auto.is_valid():
-                with transaction.atomic():
-                    ultimo_numero = Auto.objects.aggregate(maximo=Max('numero'))['maximo'] or 0
-                    auto = form_crear_auto.save(commit=False)
-                    auto.numero = ultimo_numero + 1
-                    auto.activo = True
-                    auto.save()
-                messages.success(request, f'{auto.nombre_visible} agregado correctamente.')
-                return redirect('control_automotor')
-        elif accion == 'editar_auto':
-            auto_edicion = get_object_or_404(
-                Auto, pk=request.POST.get('auto_id'), activo=True
-            )
-            form_editar_auto = AutoAutomotorForm(
-                request.POST, instance=auto_edicion
-            )
-            if form_editar_auto.is_valid():
-                auto_edicion = form_editar_auto.save()
-                messages.success(
-                    request, f'{auto_edicion.nombre_visible} actualizado correctamente.'
-                )
-                return redirect('control_automotor')
-            modal_auto_edicion_abierto = True
-        elif accion == 'eliminar_auto':
-            auto = get_object_or_404(Auto, pk=request.POST.get('auto_id'), activo=True)
-            eliminado, mensaje = eliminar_auto_o_archivar(auto)
-            if eliminado:
-                messages.success(request, mensaje)
-            else:
-                messages.error(request, mensaje)
-            return redirect('control_automotor')
-        elif accion == 'restaurar_auto':
-            auto = get_object_or_404(Auto, pk=request.POST.get('auto_id'), activo=False)
-            auto.activo = True
-            auto.save(update_fields=['activo'])
-            messages.success(request, f'{auto.nombre_visible} restaurado correctamente.')
-            return redirect('control_automotor')
-        elif accion == 'salida':
+        if accion == 'salida':
             auto_modal = get_object_or_404(
                 Auto, pk=request.POST.get('auto_id'), activo=True
             )
@@ -1035,15 +1180,9 @@ def control_automotor(request):
             }
             for auto in autos
         ],
-        'choferes': choferes,
         'choferes_destino_libre': list(
             choferes.filter(destino_libre=True).values_list('id', flat=True)
         ),
-        'form_crear_auto': form_crear_auto,
-        'form_editar_auto': form_editar_auto,
-        'auto_edicion': auto_edicion,
-        'modal_auto_edicion_abierto': modal_auto_edicion_abierto,
-        'autos_archivados': Auto.objects.filter(activo=False).order_by('numero'),
         'form_salida': form_salida,
         'form_devolucion': form_devolucion,
         'modal_abierto': modal_abierto,
@@ -1058,7 +1197,8 @@ def control_automotor(request):
         'puesto_actual': nombre_puesto_actual(request.user, puesto),
         'operaciones_habilitadas': operaciones_habilitadas,
         'solo_lectura_global': (
-            request.user.es_jefatura_operativa and puesto is None
+            (request.user.es_admin or request.user.es_jefatura_operativa)
+            and puesto is None
         ),
     })
 
@@ -1068,25 +1208,28 @@ def procesar_nfc(request):
     if not request.user.is_authenticated:
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
+        if request.user.es_admin:
+            return JsonResponse({
+                'status': 'error',
+                'mensaje': 'El personal administrativo solo puede consultar el tablero.',
+            }, status=403)
         data, error_response = leer_json_request(request)
         if error_response is not None: return error_response
 
         try:
             codigo = (data.get('codigo_nfc') or '').strip()
             if not codigo: return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}, status=400)
-            puesto = None
-            if not request.user.es_admin:
-                puesto = puesto_de_sesion(request)
-                if puesto is None:
-                    return JsonResponse({
-                        'status': 'error',
-                        'mensaje': 'Seleccione un puesto antes de operar llaves.',
-                    }, status=403)
-                if not puesto.modulo_llaves:
-                    return JsonResponse({
-                        'status': 'error',
-                        'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
-                    }, status=403)
+            puesto = puesto_de_sesion(request)
+            if puesto is None:
+                return JsonResponse({
+                    'status': 'error',
+                    'mensaje': 'Seleccione un puesto antes de operar llaves.',
+                }, status=403)
+            if not puesto.modulo_llaves:
+                return JsonResponse({
+                    'status': 'error',
+                    'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
+                }, status=403)
             llave = Llave.objects.get(codigo_nfc=codigo)
             if puesto and llave.oficina.edificio_id != puesto.edificio_id:
                 return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio y no puede gestionarse desde aquí.'})
@@ -1110,19 +1253,23 @@ def buscar_autorizado(request):
     identificador = (request.GET.get('identificador') or '').strip()
     codigo_llave = (request.GET.get('llave') or '').strip() # Recibimos la llave que se escaneó
 
-    puesto = None
-    if not request.user.es_admin:
-        puesto = puesto_de_sesion(request)
-        if puesto is None:
-            return JsonResponse({
-                'status': 'error',
-                'mensaje': 'Seleccione un puesto antes de buscar autorizados.',
-            }, status=403)
-        if not puesto.modulo_llaves:
-            return JsonResponse({
-                'status': 'error',
-                'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
-            }, status=403)
+    if request.user.es_admin:
+        return JsonResponse({
+            'status': 'error',
+            'mensaje': 'El personal administrativo solo puede consultar el tablero.',
+        }, status=403)
+
+    puesto = puesto_de_sesion(request)
+    if puesto is None:
+        return JsonResponse({
+            'status': 'error',
+            'mensaje': 'Seleccione un puesto antes de buscar autorizados.',
+        }, status=403)
+    if not puesto.modulo_llaves:
+        return JsonResponse({
+            'status': 'error',
+            'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
+        }, status=403)
 
     if not identificador:
         return JsonResponse({'status': 'error', 'mensaje': 'Ingrese un legajo o DNI'})
@@ -1164,6 +1311,11 @@ def buscar_autorizado(request):
 def confirmar_retiro(request):
     if not request.user.is_authenticated: return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
     if request.method == 'POST':
+        if request.user.es_admin:
+            return JsonResponse({
+                'status': 'error',
+                'mensaje': 'El personal administrativo solo puede consultar el tablero.',
+            }, status=403)
         data, error_response = leer_json_request(request)
         if error_response is not None: return error_response
 
@@ -1172,19 +1324,16 @@ def confirmar_retiro(request):
             autorizado_id = data.get('autorizado_id')
             identificador = data.get('identificador')
             puesto_operacion = puesto_de_sesion(request)
-
-            if not request.user.es_admin:
-                puesto = puesto_operacion
-                if puesto is None:
-                    return JsonResponse({
-                        'status': 'error',
-                        'mensaje': 'Seleccione un puesto antes de operar llaves.',
-                    }, status=403)
-                if not puesto.modulo_llaves:
-                    return JsonResponse({
-                        'status': 'error',
-                        'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
-                    }, status=403)
+            if puesto_operacion is None:
+                return JsonResponse({
+                    'status': 'error',
+                    'mensaje': 'Seleccione un puesto antes de operar llaves.',
+                }, status=403)
+            if not puesto_operacion.modulo_llaves:
+                return JsonResponse({
+                    'status': 'error',
+                    'mensaje': 'El módulo de llaves no está habilitado para este puesto.',
+                }, status=403)
             llave = Llave.objects.get(codigo_nfc=codigo)
             if puesto_operacion and llave.oficina.edificio_id != puesto_operacion.edificio_id:
                 return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio.'})
@@ -1200,13 +1349,23 @@ def confirmar_retiro(request):
             if llave.estado == 'En Uso':
                 movimiento = RegistroMovimiento.objects.filter(llave=llave, fecha_devolucion__isnull=True).last()
                 if movimiento:
-                    movimiento.fecha_devolucion = timezone.now()
-                    movimiento.agente_recibe = request.user
-                    movimiento.autorizado_devolucion = autorizado 
-                    movimiento.puesto_recibe = puesto_operacion
-                    movimiento.save()
-                    llave.estado = 'Disponible'
-                    llave.save()
+                    fecha_devolucion = timezone.now()
+                    with transaction.atomic():
+                        movimiento.fecha_devolucion = fecha_devolucion
+                        movimiento.agente_recibe = request.user
+                        movimiento.autorizado_devolucion = autorizado
+                        movimiento.puesto_recibe = puesto_operacion
+                        movimiento.save()
+                        llave.estado = 'Disponible'
+                        llave.save(update_fields=['estado'])
+                        ReporteLlave.objects.filter(
+                            llave=llave,
+                            fecha_cierre__isnull=True,
+                        ).update(
+                            fecha_cierre=fecha_devolucion,
+                            cerrado_por=request.user,
+                            motivo_cierre='Llave devuelta',
+                        )
                     return JsonResponse({'status': 'success', 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'), 'autorizado_nombre': autorizado.nombre_completo, 'mensaje': 'Devolución confirmada'})
                 return JsonResponse({'status': 'error', 'mensaje': 'No hay retiro previo activo'})
 
@@ -1240,8 +1399,8 @@ def confirmar_retiro(request):
 @login_required(login_url='login')
 def historial(request):
     movimientos = RegistroMovimiento.objects.select_related(
-        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe',
-        'autorizado_devolucion', 'puesto_entrega', 'puesto_recibe',
+        'llave__oficina__edificio', 'autorizado', 'agente_entrega', 'agente_recibe',
+        'autorizado_devolucion',
     ).order_by('-fecha_retiro')
     puesto = None if request.user.es_admin else puesto_de_sesion(request)
 
@@ -1258,11 +1417,6 @@ def historial(request):
         if puesto is None:
             return redirect('seleccionar_puesto')
         movimientos = movimientos.filter(llave__oficina__edificio=puesto.edificio)
-        nombre_edificio = puesto.edificio.nombre
-        nombre_puesto = puesto.nombre
-    else:
-        nombre_edificio = "Vista Global (Todos los Edificios)"
-        nombre_puesto = nombre_puesto_actual(request.user, None)
     # 1. Captura de filtros de Fecha
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
     if inicio: 
@@ -1272,6 +1426,7 @@ def historial(request):
 
     # 2. Captura de nuevos filtros por Texto
     oficina = request.GET.get('oficina', '').strip()
+    edificio = request.GET.get('edificio', '').strip()
     retiro = request.GET.get('retiro', '').strip()
     devolucion = request.GET.get('devolucion', '').strip()
     entrega = request.GET.get('agente_entrega', '').strip()
@@ -1279,16 +1434,27 @@ def historial(request):
 
     # 3. Aplicación de filtros dinámicos parciales e insensibles a mayúsculas
     if oficina:
-        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+        movimientos = movimientos.filter(
+            llave__oficina__nombre__icontains=oficina
+        )
+    if edificio:
+        movimientos = movimientos.filter(
+            llave__oficina__edificio__nombre__icontains=edificio
+        )
     
     if retiro:
-        movimientos = movimientos.filter(autorizado__nombre_completo__icontains=retiro)
+        movimientos = movimientos.filter(
+            Q(autorizado__nombre_completo__icontains=retiro)
+            | Q(autorizado__legajo__icontains=retiro)
+        )
         
     if devolucion:
-        movimientos = movimientos.filter(autorizado_devolucion__nombre_completo__icontains=devolucion)
+        movimientos = movimientos.filter(
+            Q(autorizado_devolucion__nombre_completo__icontains=devolucion)
+            | Q(autorizado_devolucion__legajo__icontains=devolucion)
+        )
         
     if entrega:
-        from django.db.models import Q
         # Filtra si coincide el nombre O el apellido del guardia que entregó
         movimientos = movimientos.filter(
             Q(agente_entrega__first_name__icontains=entrega) | 
@@ -1296,7 +1462,6 @@ def historial(request):
         )
         
     if recibe:
-        from django.db.models import Q
         # Filtra si coincide el nombre O el apellido del guardia que recibió
         movimientos = movimientos.filter(
             Q(agente_recibe__first_name__icontains=recibe) | 
@@ -1309,12 +1474,11 @@ def historial(request):
         'fecha_inicio': inicio or '',
         'fecha_fin': fin or '',
         'oficina': oficina,
+        'edificio': edificio,
         'retiro': retiro,
         'devolucion': devolucion,
         'agente_entrega': entrega,
         'agente_recibe': recibe,
-        'nombre_edificio': nombre_edificio,
-        'nombre_puesto': nombre_puesto,
         'bicicletero_habilitado': modulo_habilitado(
             request.user, puesto, 'modulo_bicicletero'
         ),
@@ -1329,8 +1493,8 @@ def historial(request):
 def exportar_historial_pdf(request):
     # 1. Base de la consulta optimizada
     movimientos = RegistroMovimiento.objects.select_related(
-        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe',
-        'autorizado_devolucion', 'puesto_entrega', 'puesto_recibe',
+        'llave__oficina__edificio', 'autorizado', 'agente_entrega', 'agente_recibe',
+        'autorizado_devolucion',
     ).order_by('-fecha_retiro')
 
     # 2. Captura de filtros de Fecha
@@ -1340,6 +1504,7 @@ def exportar_historial_pdf(request):
         
     # 3. Captura de filtros de Texto
     oficina = request.GET.get('oficina', '').strip()
+    edificio = request.GET.get('edificio', '').strip()
     retiro = request.GET.get('retiro', '').strip()
     devolucion = request.GET.get('devolucion', '').strip()
     entrega = request.GET.get('agente_entrega', '').strip()
@@ -1347,37 +1512,35 @@ def exportar_historial_pdf(request):
 
     # 4. Aplicación de los mismos filtros acumulativos
     if oficina:
-        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+        movimientos = movimientos.filter(
+            llave__oficina__nombre__icontains=oficina
+        )
+    if edificio:
+        movimientos = movimientos.filter(
+            llave__oficina__edificio__nombre__icontains=edificio
+        )
     if retiro:
-        movimientos = movimientos.filter(autorizado__nombre_completo__icontains=retiro)
+        movimientos = movimientos.filter(
+            Q(autorizado__nombre_completo__icontains=retiro)
+            | Q(autorizado__legajo__icontains=retiro)
+        )
     if devolucion:
-        movimientos = movimientos.filter(autorizado_devolucion__nombre_completo__icontains=devolucion)
+        movimientos = movimientos.filter(
+            Q(autorizado_devolucion__nombre_completo__icontains=devolucion)
+            | Q(autorizado_devolucion__legajo__icontains=devolucion)
+        )
     if entrega:
-        from django.db.models import Q
         movimientos = movimientos.filter(
             Q(agente_entrega__first_name__icontains=entrega) | Q(agente_entrega__last_name__icontains=entrega)
         )
     if recibe:
-        from django.db.models import Q
         movimientos = movimientos.filter(
             Q(agente_recibe__first_name__icontains=recibe) | Q(agente_recibe__last_name__icontains=recibe)
         )
 
-    # ==========================================
-    # NUEVO: Encabezados estéticos para el PDF
-    # ==========================================
-    nombre_edificio = "Vista Global (Todos los Edificios)"
-    nombre_puesto = "Administración Central"
-
     # 5. Renderizado y descarga del documento
     template = get_template('puesto/reporte_pdf.html')
-    
-    # NUEVO: Sumamos las variables al contexto del render
-    html = template.render({
-        'movimientos': movimientos,
-        'nombre_edificio': nombre_edificio,
-        'nombre_puesto': nombre_puesto
-    })
+    html = template.render({'movimientos': movimientos})
     
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = 'attachment; filename="historial_llaves.pdf"'
@@ -1392,6 +1555,7 @@ def configuracion_sistema(request):
     form_puesto = PuestoForm()
     form_llave = LlaveForm()
     form_autorizado = AutorizadoForm() # NUEVO
+    form_auto = AutoAutomotorForm()
 
     if request.method == 'POST':
         if 'crear_edificio' in request.POST:
@@ -1424,6 +1588,21 @@ def configuracion_sistema(request):
                 form_autorizado.save()
                 messages.success(request, 'Autorizado registrado correctamente.')
                 return redirect('configuracion_sistema')
+        elif 'crear_auto' in request.POST:
+            form_auto = AutoAutomotorForm(request.POST)
+            if form_auto.is_valid():
+                with transaction.atomic():
+                    ultimo_numero = Auto.objects.aggregate(
+                        maximo=Max('numero')
+                    )['maximo'] or 0
+                    auto = form_auto.save(commit=False)
+                    auto.numero = ultimo_numero + 1
+                    auto.activo = True
+                    auto.save()
+                messages.success(
+                    request, f'{auto.nombre_visible} agregado correctamente.'
+                )
+                return redirect('configuracion_sistema')
         elif 'eliminar_auto' in request.POST:
             auto = get_object_or_404(
                 Auto, pk=request.POST.get('eliminar_auto'), activo=True
@@ -1433,6 +1612,14 @@ def configuracion_sistema(request):
                 messages.success(request, mensaje)
             else:
                 messages.error(request, mensaje)
+            return redirect('configuracion_sistema')
+        elif 'restaurar_auto' in request.POST:
+            auto = get_object_or_404(
+                Auto, pk=request.POST.get('restaurar_auto'), activo=False
+            )
+            auto.activo = True
+            auto.save(update_fields=['activo'])
+            messages.success(request, f'{auto.nombre_visible} restaurado correctamente.')
             return redirect('configuracion_sistema')
 
     oficinas_con_personal = Oficina.objects.prefetch_related(
@@ -1463,6 +1650,8 @@ def configuracion_sistema(request):
         'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
         'maestranzas': Autorizado.objects.filter(tipo='MAESTRANZA', activo=True).order_by('nombre_completo'),
         'autos': Auto.objects.filter(activo=True).order_by('numero'),
+        'autos_archivados': Auto.objects.filter(activo=False).order_by('numero'),
+        'form_auto': form_auto,
     }
     return render(request, 'puesto/configuracion.html', contexto)
 
@@ -1618,15 +1807,23 @@ def eliminar_puesto(request, id):
 
 @user_passes_test(es_administrador, login_url='/')
 def eliminar_llave(request, id):
-    get_object_or_404(Llave, id=id).delete()
+    llave = get_object_or_404(Llave, id=id)
+    try:
+        llave.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            'No se puede eliminar una llave con reportes asociados.',
+        )
+        return redirect('configuracion_sistema')
     messages.success(request, 'Llave eliminada correctamente.')
     return redirect('configuracion_sistema')
 
 @user_passes_test(puede_descargar_historial, login_url='/')
 def exportar_historial_csv(request):
     movimientos = RegistroMovimiento.objects.select_related(
-        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe',
-        'autorizado_devolucion', 'puesto_entrega', 'puesto_recibe',
+        'llave__oficina__edificio', 'autorizado', 'agente_entrega',
+        'agente_recibe', 'autorizado_devolucion',
     ).order_by('-fecha_retiro')
 
     # Replicar filtros
@@ -1635,7 +1832,13 @@ def exportar_historial_csv(request):
     if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
     
     oficina = request.GET.get('oficina', '').strip()
-    if oficina: movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    edificio = request.GET.get('edificio', '').strip()
+    if oficina:
+        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    if edificio:
+        movimientos = movimientos.filter(
+            llave__oficina__edificio__nombre__icontains=edificio
+        )
     # (Podés sumar el resto de los filtros de texto aquí si querés que Excel también los respete)
 
     response = HttpResponse(content_type='text/csv')
@@ -1646,35 +1849,14 @@ def exportar_historial_csv(request):
     
     writer = csv.writer(response, delimiter=';') # Separador por punto y coma
     writer.writerow([
-        'Oficina', 'Puesto de retiro', 'Retiró (Autorizado)',
-        'Legajo/DNI Retiro', 'Fecha Retiro', 'Agente Entrega',
-        'Devolvió (Autorizado)', 'Legajo/DNI Devolución',
-        'Fecha Devolución', 'Agente Recibe', 'Puesto de devolución',
+        'Fecha y hora de retiro', 'Código de llave', 'Oficina', 'Edificio',
+        'Retiró (Maestranza indicada)', 'Legajo de quien retiró',
+        'Agente que entregó', 'Fecha y hora de devolución', 'Devuelta por',
+        'Legajo de quien devolvió', 'Agente que recibió',
     ])
 
     for mov in movimientos:
-        f_ret = timezone.localtime(mov.fecha_retiro).strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
-        f_dev = timezone.localtime(mov.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
-        
-        leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
-        
-        if mov.autorizado_devolucion:
-            dev_nom = mov.autorizado_devolucion.nombre_completo
-            dev_leg = mov.autorizado_devolucion.legajo or mov.autorizado_devolucion.dni or '-'
-        else:
-            dev_nom = 'EN USO'
-            dev_leg = '-'
-            
-        ag_ent = f"{mov.agente_entrega.first_name} {mov.agente_entrega.last_name}" if mov.agente_entrega else '-'
-        ag_rec = f"{mov.agente_recibe.first_name} {mov.agente_recibe.last_name}" if mov.agente_recibe else '-'
-
-        writer.writerow([
-            mov.llave.oficina.nombre,
-            nombre_puesto_movimiento(mov, 'entrega'),
-            mov.autorizado.nombre_completo, leg_ret, f_ret, ag_ent,
-            dev_nom, dev_leg, f_dev, ag_rec,
-            nombre_puesto_movimiento(mov, 'recibe'),
-        ])
+        writer.writerow(fila_historial_llaves(mov))
 
     return response
 
@@ -1682,8 +1864,8 @@ def exportar_historial_csv(request):
 def exportar_historial_excel(request):
     # 1. Consulta base y filtros (Igual que antes)
     movimientos = RegistroMovimiento.objects.select_related(
-        'llave__oficina', 'autorizado', 'agente_entrega', 'agente_recibe',
-        'autorizado_devolucion', 'puesto_entrega', 'puesto_recibe',
+        'llave__oficina__edificio', 'autorizado', 'agente_entrega',
+        'agente_recibe', 'autorizado_devolucion',
     ).order_by('-fecha_retiro')
 
     inicio, fin = request.GET.get('fecha_inicio'), request.GET.get('fecha_fin')
@@ -1691,7 +1873,13 @@ def exportar_historial_excel(request):
     if fin: movimientos = movimientos.filter(fecha_retiro__date__lte=parse_date(fin))
     
     oficina = request.GET.get('oficina', '').strip()
-    if oficina: movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    edificio = request.GET.get('edificio', '').strip()
+    if oficina:
+        movimientos = movimientos.filter(llave__oficina__nombre__icontains=oficina)
+    if edificio:
+        movimientos = movimientos.filter(
+            llave__oficina__edificio__nombre__icontains=edificio
+        )
 
     # 2. Configuración del archivo Excel (.xlsx)
     response = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -1709,10 +1897,10 @@ def exportar_historial_excel(request):
 
     # 4. Escribir y estilizar la fila de cabecera
     cabeceras = [
-        'Oficina', 'Puesto de retiro', 'Retiró (Autorizado)',
-        'Legajo/DNI Retiro', 'Fecha Retiro', 'Agente Entrega',
-        'Devolvió (Autorizado)', 'Legajo/DNI Devol.',
-        'Fecha Devolución', 'Agente Recibe', 'Puesto de devolución',
+        'Fecha y hora de retiro', 'Código de llave', 'Oficina', 'Edificio',
+        'Retiró (Maestranza indicada)', 'Legajo de quien retiró',
+        'Agente que entregó', 'Fecha y hora de devolución', 'Devuelta por',
+        'Legajo de quien devolvió', 'Agente que recibió',
     ]
     ws.append(cabeceras)
 
@@ -1723,27 +1911,8 @@ def exportar_historial_excel(request):
 
     # 5. Escribir los datos fila por fila
     for mov in movimientos:
-        f_ret = timezone.localtime(mov.fecha_retiro).strftime('%d/%m/%Y %H:%M') if mov.fecha_retiro else ''
-        f_dev = timezone.localtime(mov.fecha_devolucion).strftime('%d/%m/%Y %H:%M') if mov.fecha_devolucion else 'EN USO'
-        leg_ret = mov.autorizado.legajo or mov.autorizado.dni or '-'
-        
-        if mov.autorizado_devolucion:
-            dev_nom = mov.autorizado_devolucion.nombre_completo
-            dev_leg = mov.autorizado_devolucion.legajo or mov.autorizado_devolucion.dni or '-'
-        else:
-            dev_nom = 'EN USO'
-            dev_leg = '-'
-            
-        ag_ent = f"{mov.agente_entrega.first_name} {mov.agente_entrega.last_name}" if mov.agente_entrega else '-'
-        ag_rec = f"{mov.agente_recibe.first_name} {mov.agente_recibe.last_name}" if mov.agente_recibe else '-'
-
-        fila = [
-            mov.llave.oficina.nombre, nombre_puesto_movimiento(mov, 'entrega'),
-            mov.autorizado.nombre_completo, leg_ret, f_ret, ag_ent,
-            dev_nom, dev_leg, f_dev, ag_rec,
-            nombre_puesto_movimiento(mov, 'recibe'),
-        ]
-        ws.append(fila)
+        ws.append(fila_historial_llaves(mov))
+    ws.auto_filter.ref = ws.dimensions
 
     # 6. Auto-ajustar el ancho de las columnas para que todo se lea bien
     for columna in ws.columns:

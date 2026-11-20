@@ -1,0 +1,112 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Reportes de llaves | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'historial_reportes_llaves' %}">Historial de reportes</a>
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Reportes de llaves</h2>
+                <p class="subtitulo-pagina">Reportes abiertos para seguimiento de las jefaturas.</p>
+            </div>
+            <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al tablero</a>
+        </header>
+
+        <section class="contenedor-tabla contenedor-reportes-llaves">
+            <table class="tabla-reportes-llave">
+                <thead>
+                    <tr>
+                        <th>Fecha y hora del reporte</th>
+                        <th>Generado por</th>
+                        <th>Código de llave</th>
+                        <th>Sector (oficina / edificio)</th>
+                        <th>Qué pasó</th>
+                        <th>Vistos y comentarios</th>
+                        <th>Agregar seguimiento</th>
+                        <th>Cerrar</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reporte in reportes %}
+                    <tr>
+                        <td>{{ reporte.fecha_reporte|date:"d/m/Y H:i" }}</td>
+                        <td>{{ reporte.reportante_nombre }}</td>
+                        <td>{{ reporte.llave.codigo_nfc }}</td>
+                        <td class="sector-historial">
+                            {{ reporte.llave.oficina.nombre }}<br>
+                            <small>{{ reporte.llave.oficina.edificio.nombre }}</small>
+                        </td>
+                        <td>{{ reporte.motivo }}</td>
+                        <td>
+                            {% for revision in reporte.revisiones.all %}
+                            <div class="revision-reporte-llave">
+                                <span class="badge badge-verde">Visto</span>
+                                <strong>{{ revision.revisor_nombre }}</strong>
+                                <small>{{ revision.fecha_revision|date:"d/m/Y H:i" }}</small>
+                                <p>{{ revision.comentario }}</p>
+                            </div>
+                            {% empty %}
+                            <span class="badge badge-naranja">Pendiente</span>
+                            {% endfor %}
+                        </td>
+                        <td>
+                            <form method="post" class="form-seguimiento-reporte">
+                                {% csrf_token %}
+                                <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
+                                <input type="hidden" name="accion" value="comentario">
+                                <label for="comentario-reporte-{{ reporte.id }}">Comentario sobre lo realizado</label>
+                                <textarea id="comentario-reporte-{{ reporte.id }}" name="comentario" rows="2" required></textarea>
+                                <button type="submit" class="btn-primario">Marcar visto y agregar comentario</button>
+                            </form>
+                        </td>
+                        <td>
+                            <form method="post" class="form-cerrar-reporte">
+                                {% csrf_token %}
+                                <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
+                                <input type="hidden" name="accion" value="cerrar">
+                                <button type="submit" class="btn-secundario btn-cerrar-reporte">Cerrar reporte</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="8" class="mensaje-vacio">No hay reportes abiertos.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {% if reportes.has_other_pages %}
+        <nav class="paginacion" aria-label="Paginación de reportes de llaves">
+            {% if reportes.has_previous %}
+            <a class="btn-secundario" href="?page={{ reportes.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ reportes.number }} de {{ reportes.paginator.num_pages }}</span>
+            {% if reportes.has_next %}
+            <a class="btn-secundario" href="?page={{ reportes.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </main>
+{% endblock %}

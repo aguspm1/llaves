@@ -53,6 +53,7 @@ body { background-color: var(--bg-fondo); color: var(--color-texto); }
 .badge-verde { background: #dcfce7; color: #166534; }
 .badge-naranja { background: #fef3c7; color: #92400e; }
 .badge-gris { background: #f1f5f9; color: #475569; }
+.badge-llave-reportada { background: #fee2e2; color: #991b1b; font-weight: 700; }
 .badge-admin { background: #fef08a; color: #854d0e; }
 .badge-agente { background: #dbeafe; color: #1e40af; }
 
@@ -89,6 +90,8 @@ body { background-color: var(--bg-fondo); color: var(--color-texto); }
 .menu-links .submenu-historial .selector-puesto-opcion:hover, .menu-links .submenu-historial .selector-puesto-opcion.activo { background-color: var(--color-sidebar-hover); color: white; }
 .aviso-solo-lectura { margin: 0 0 24px; padding: 14px 18px; border: 1px solid #bfdbfe; border-radius: 10px; background: #eff6ff; color: #1e3a8a; }
 .detalle-espacio, .detalle-automotor { display: block; margin-top: 12px; color: #64748b; font-size: 12px; }
+.llave-en-uso { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.btn-abrir-reporte-llave { padding: 5px 8px; border-radius: 6px; font-size: 11px; }
 .chip-modulos { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .chip-modulos small { padding: 2px 6px; border-radius: 999px; background: #e2e8f0; color: #475569; font-size: 10px; white-space: nowrap; }
 .sidebar-inferior { border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 24px; display: flex; flex-direction: column; gap: 16px; }
@@ -155,6 +158,19 @@ body { background-color: var(--bg-fondo); color: var(--color-texto); }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th { background: #f8fafc; padding: 14px 20px; font-weight: 600; font-size: 13px; color: #475569; text-transform: uppercase; border-bottom: 1px solid var(--color-borde); }
 td { padding: 16px 20px; font-size: 14px; border-bottom: 1px solid var(--color-borde); vertical-align: middle; }
+.sector-historial { font-size: 12px; line-height: 1.2; }
+.sector-historial small { color: #64748b; font-size: 11px; }
+.contenedor-reportes-llaves { overflow-x: auto; }
+.tabla-reportes-llave { min-width: 1280px; }
+.form-seguimiento-reporte { display: flex; min-width: 230px; flex-direction: column; gap: 6px; }
+.form-seguimiento-reporte label { color: #475569; font-size: 11px; font-weight: 600; }
+.form-seguimiento-reporte textarea { width: 100%; padding: 8px; border: 1px solid var(--color-borde); border-radius: 6px; font-size: 12px; resize: vertical; }
+.revision-reporte-llave { display: grid; justify-items: start; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--color-borde); }
+.revision-reporte-llave:last-child { border-bottom: 0; }
+.revision-reporte-llave p { margin: 0; white-space: pre-wrap; }
+.form-seguimiento-reporte .btn-primario { padding: 7px 10px; font-size: 12px; }
+.form-cerrar-reporte { min-width: 120px; }
+.btn-cerrar-reporte { color: #991b1b; border-color: #fecaca; }
 tr:last-child td { border-bottom: none; }
 tr:hover { background-color: #f8fafc; }
 .link-accion { color: var(--color-sidebar); font-weight: 600; text-decoration: none; margin-right: 12px; transition: 0.2s;}
@@ -289,12 +305,9 @@ button.link-peligro { background: none; border: 0; padding: 0; cursor: pointer; 
 .resumen-automotor h4 { margin: 0 0 5px; color: #0f172a; font-size: 16px; }
 .patente-automotor { color: #64748b; font-size: 13px; }
 .aviso-llave-automotor { margin: -4px 0 0; color: #92400e; font-size: 12px; }
-.gestion-automotor { margin-top: 24px; }
 .form-auto-automotor { margin-bottom: 20px; }
 .form-auto-automotor .campo-form { margin-bottom: 0; }
 #campo-destino-automotor.oculto { display: none; }
-.gestion-automotor td:last-child { display: flex; align-items: center; gap: 8px; }
-.gestion-automotor td:last-child form { margin: 0; }
 
 /* --- MODAL FLOTANTE --- */
 .modal-overlay {
@@ -313,8 +326,9 @@ button.link-peligro { background: none; border: 0; padding: 0; cursor: pointer; 
 .btn-cerrar-modal:hover { color: #0f172a; }
 .modal-cuerpo { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .modal-cuerpo p { color: #64748b; font-size: 14px; margin: 0;}
-.modal-cuerpo input, .modal-cuerpo select { padding: 14px; font-size: 16px; border: 2px solid var(--color-borde); border-radius: 8px; outline: none; transition: 0.2s; width: 100%; box-sizing: border-box;}
-.modal-cuerpo input:focus, .modal-cuerpo select:focus { border-color: var(--color-sidebar); }
+.modal-cuerpo input, .modal-cuerpo select, .modal-cuerpo textarea { padding: 14px; font-size: 16px; border: 2px solid var(--color-borde); border-radius: 8px; outline: none; transition: 0.2s; width: 100%; box-sizing: border-box;}
+.modal-cuerpo input:focus, .modal-cuerpo select:focus, .modal-cuerpo textarea:focus { border-color: var(--color-sidebar); }
+.modal-cuerpo textarea { resize: vertical; font-family: inherit; }
 .mensaje-error { color: var(--peligro) !important; font-size: 13px !important; font-weight: 500; margin-top: -8px; }
 .mensaje-error.oculto { display: none; }
 .datos-autorizado { background-color: #f8fafc; border: 1px solid var(--color-borde); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -347,5 +361,4 @@ button.link-peligro { background: none; border: 0; padding: 0; cursor: pointer; 
     .contenedor-tabla { overflow-x: auto; }
     .contenedor-tabla table { min-width: 680px; }
     .modal-contenido { width: calc(100% - 32px); }
-    .gestion-automotor td:last-child { flex-wrap: wrap; }
 }

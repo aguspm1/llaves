@@ -21,3 +21,6 @@
     </div>
 </div>
 {% endif %}
+{% if user.es_jefatura_operativa %}
+<a href="{% url 'reportes_llaves' %}">Reportes de llaves</a>
+{% endif %}

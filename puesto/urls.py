@@ -37,6 +37,17 @@ urlpatterns = [
     path('api/procesar-nfc/', views.procesar_nfc, name='procesar_nfc'),
     path('api/buscar-autorizado/', views.buscar_autorizado, name='buscar_autorizado'),
     path('api/confirmar-retiro/', views.confirmar_retiro, name='confirmar_retiro'),
+    path(
+        'llaves/<int:llave_id>/reportar/',
+        views.reportar_llave,
+        name='reportar_llave',
+    ),
+    path('reportes-llaves/', views.reportes_llaves, name='reportes_llaves'),
+    path(
+        'historial-reportes-llaves/',
+        views.historial_reportes_llaves,
+        name='historial_reportes_llaves',
+    ),
     
     # Gestión de Usuarios (Admin)
     path('registrar-usuario/', views.registrar_usuario, name='registrar_usuario'),

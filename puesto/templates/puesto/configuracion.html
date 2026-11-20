@@ -147,8 +147,8 @@
                 </div>
             </section>
 
-            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
-                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+            <section class="bloque-edificio {% if not form_auto.errors %}is-collapsed{% endif %}" style="margin-top: 8px;">
+                <button class="btn-toggle-edificio" type="button" aria-expanded="{% if form_auto.errors %}true{% else %}false{% endif %}" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
                     <span class="toggle-icon">▾</span>
                     <div>
                         <h4 style="color: #475569;">Personal de Maestranza </h4>
@@ -200,6 +200,20 @@
                 <div class="contenido-edificio">
                     <div class="subseccion-edificio" style="padding-top: 16px;">
                         <h5>Autos</h5>
+                        <form method="post" class="form-auto-automotor">
+                            {% csrf_token %}
+                            <input type="hidden" name="crear_auto" value="1">
+                            <div class="grilla-filtros">
+                                {% for field in form_auto %}
+                                <div class="campo-form">
+                                    {{ field.label_tag }}
+                                    {{ field }}
+                                    {{ field.errors }}
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <button type="submit" class="btn-primario btn-pequeno">Agregar auto</button>
+                        </form>
                         <div class="contenedor-tabla">
                             <table>
                                 <thead>
@@ -224,6 +238,32 @@
                                 </tbody>
                             </table>
                         </div>
+                        {% if autos_archivados %}
+                        <div class="subseccion-edificio">
+                            <h5>Autos archivados</h5>
+                            <div class="contenedor-tabla">
+                                <table>
+                                    <thead>
+                                        <tr><th>Auto</th><th>Patente</th><th>Acción</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for auto in autos_archivados %}
+                                        <tr>
+                                            <td>{{ auto.nombre_visible }}</td>
+                                            <td>{{ auto.patente|default:"Patente pendiente" }}</td>
+                                            <td>
+                                                <form method="post">
+                                                    {% csrf_token %}
+                                                    <button type="submit" name="restaurar_auto" value="{{ auto.id }}" class="btn-secundario btn-pequeno">Restaurar</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        {% endif %}
                     </div>
 
                     <div class="subseccion-edificio">
@@ -429,11 +469,12 @@
         function ajustarCamposAutorizado() {
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
             const campoLegajo = document.querySelector('#modal-autorizado #campo-auth-legajo');
+            const inputLegajo = document.querySelector('#modal-autorizado #id_legajo');
             const campoDni = document.querySelector('#modal-autorizado #campo-auth-dni');
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
             const destinoLibre = document.querySelector('#modal-autorizado #campo-auth-destino_libre');
 
-            if (!selectTipo || !campoLegajo || !campoDni) return;
+            if (!selectTipo || !campoLegajo || !inputLegajo || !campoDni) return;
 
             if (esChofer && destinoLibre) {
                 destinoLibre.style.display = esChofer.checked ? 'block' : 'none';
@@ -442,7 +483,10 @@
                 }
             }
 
-            campoLegajo.hidden = !['PERSONAL', 'MAESTRANZA'].includes(selectTipo.value);
+            const mostrarLegajo = ['PERSONAL', 'MAESTRANZA'].includes(selectTipo.value);
+            campoLegajo.hidden = !mostrarLegajo;
+            inputLegajo.disabled = !mostrarLegajo;
+            if (!mostrarLegajo) inputLegajo.value = '';
             campoDni.hidden = selectTipo.value !== 'EXTERNO';
         }
 

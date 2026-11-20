@@ -1,0 +1,98 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Historial de reportes de llaves | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    <nav class="sidebar">
+        <div>
+            <h2 class="logo">Recepción</h2>
+            <div class="menu-links">
+                {% include 'puesto/_selector_puesto_sidebar.html' %}
+                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'historial_reportes_llaves' %}" class="activo">Historial de reportes</a>
+            </div>
+        </div>
+        <div class="sidebar-inferior">
+            <div class="usuario-info">
+                <span>{{ user.first_name }} {{ user.last_name }}</span>
+                <small>Turno: {{ user.get_turno_display }}</small>
+            </div>
+            <form action="{% url 'logout' %}" method="POST">
+                {% csrf_token %}
+                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+            </form>
+        </div>
+    </nav>
+
+    <main class="contenido-principal">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Historial de reportes de llaves</h2>
+                <p class="subtitulo-pagina">Reportes cerrados y su seguimiento completo.</p>
+            </div>
+            <a href="{% url 'reportes_llaves' %}" class="btn-secundario">Volver a reportes abiertos</a>
+        </header>
+
+        <section class="contenedor-tabla contenedor-reportes-llaves">
+            <table class="tabla-reportes-llave">
+                <thead>
+                    <tr>
+                        <th>Fecha y hora del reporte</th>
+                        <th>Generado por</th>
+                        <th>Código de llave</th>
+                        <th>Sector (oficina / edificio)</th>
+                        <th>Qué pasó</th>
+                        <th>Vistos y comentarios</th>
+                        <th>Fecha de cierre</th>
+                        <th>Cerrado por</th>
+                        <th>Motivo del cierre</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reporte in reportes %}
+                    <tr>
+                        <td>{{ reporte.fecha_reporte|date:"d/m/Y H:i" }}</td>
+                        <td>{{ reporte.reportante_nombre }}</td>
+                        <td>{{ reporte.llave.codigo_nfc }}</td>
+                        <td class="sector-historial">
+                            {{ reporte.llave.oficina.nombre }}<br>
+                            <small>{{ reporte.llave.oficina.edificio.nombre }}</small>
+                        </td>
+                        <td>{{ reporte.motivo }}</td>
+                        <td>
+                            {% for revision in reporte.revisiones.all %}
+                            <div class="revision-reporte-llave">
+                                <span class="badge badge-verde">Visto</span>
+                                <strong>{{ revision.revisor_nombre }}</strong>
+                                <small>{{ revision.fecha_revision|date:"d/m/Y H:i" }}</small>
+                                <p>{{ revision.comentario }}</p>
+                            </div>
+                            {% empty %}
+                            <span class="badge badge-naranja">Sin comentarios</span>
+                            {% endfor %}
+                        </td>
+                        <td>{{ reporte.fecha_cierre|date:"d/m/Y H:i" }}</td>
+                        <td>{{ reporte.cerrado_por.get_full_name|default:"—" }}</td>
+                        <td>{{ reporte.motivo_cierre|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="mensaje-vacio">Todavía no hay reportes cerrados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        {% if reportes.has_other_pages %}
+        <nav class="paginacion" aria-label="Paginación del historial de reportes">
+            {% if reportes.has_previous %}
+            <a class="btn-secundario" href="?page={{ reportes.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ reportes.number }} de {{ reportes.paginator.num_pages }}</span>
+            {% if reportes.has_next %}
+            <a class="btn-secundario" href="?page={{ reportes.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </main>
+{% endblock %}

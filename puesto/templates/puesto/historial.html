@@ -30,6 +30,9 @@
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}" class="activo">Retiro y entrega de llaves</a>
                         {% endif %}
+                        {% if user.es_jefatura_operativa %}
+                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        {% endif %}
                     </div>
                 </div>
                 {% if user.es_admin %}
@@ -59,8 +62,8 @@
             <div style="display: flex; gap: 12px;">
                 <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al Tablero</a>
                 {% if user.puede_descargar_historial %}
-                <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
-                <a href="{% url 'exportar_excel' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
+                <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&edificio={{ edificio }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
+                <a href="{% url 'exportar_excel' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&edificio={{ edificio }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>
                 {% endif %}
             </div>
         </header>
@@ -69,7 +72,8 @@
             <div class="grilla-filtros">
                 <div class="campo-form"><label>Desde Fecha:</label> <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}"></div>
                 <div class="campo-form"><label>Hasta Fecha:</label> <input type="date" name="fecha_fin" value="{{ fecha_fin }}"></div>
-                <div class="campo-form"><label>Oficina / Sector:</label> <input type="text" name="oficina" value="{{ oficina }}" placeholder="Ej: Sistemas"></div>
+                <div class="campo-form"><label>Oficina:</label> <input type="text" name="oficina" value="{{ oficina }}" placeholder="Nombre de oficina"></div>
+                <div class="campo-form"><label>Edificio:</label> <input type="text" name="edificio" value="{{ edificio }}" placeholder="Nombre de edificio"></div>
                 <div class="campo-form"><label>Quién Retiró:</label> <input type="text" name="retiro" value="{{ retiro }}" placeholder="Nombre o Legajo"></div>
                 <div class="campo-form"><label>Quién Devolvió:</label> <input type="text" name="devolucion" value="{{ devolucion }}" placeholder="Nombre o Legajo"></div>
                 <div class="campo-form"><label>Agente entrega:</label> <input type="text" name="agente_entrega" value="{{ agente_entrega }}" placeholder="Nombre del agente"></div>
@@ -86,40 +90,53 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Fecha/Hora de entrega</th>
-                        <th>Oficina</th>
-                        <th>Puesto de retiro</th>
+                        <th>Fecha y hora de retiro</th>
+                        <th>Código de llave</th>
+                        <th>Sector</th>
                         <th>Retiró</th>
-                        <th>Agente Entrega</th>
-                        <th>Puesto de devolución</th>
-                        <th>Devolvió</th> 
-                        <th>Fecha Devolución</th>
-                        <th>Agente Recibe</th>
+                        <th>Legajo de quien retiró</th>
+                        <th>Agente que entregó</th>
+                        <th>Fecha y hora de devolución</th>
+                        <th>Devuelta por</th>
+                        <th>Legajo de quien devolvió</th>
+                        <th>Agente que recibió</th>
                     </tr>
                 </thead>
-<tbody>
-            {% for mov in movimientos %}
-            <tr>
-                <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
-                <td>{{ mov.llave.oficina.nombre }}</td>
-                <td>{{ mov.puesto_entrega.nombre|default:"" }}{% if not mov.puesto_entrega %}{% if mov.agente_entrega.puede_operar_globalmente %}Operación global{% else %}No registrado{% endif %}{% endif %}</td>
-                <td style="font-weight: bold;">
-                    {{ mov.autorizado.nombre_completo }}<br>
-                    <small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado.legajo|default:"-" }}</small>
-                </td>
-                <td>{{ mov.agente_entrega.first_name|default:"-" }} {{ mov.agente_entrega.last_name|default:"" }}</td>
-                <td>{{ mov.puesto_recibe.nombre|default:"" }}{% if not mov.puesto_recibe %}{% if mov.agente_recibe.puede_operar_globalmente %}Operación global{% elif mov.fecha_devolucion %}No registrado{% else %}—{% endif %}{% endif %}</td>
-                <td style="font-weight: bold;">
-                    {{ mov.autorizado_devolucion.nombre_completo|default:"-- EN USO --" }}
-                    {% if mov.autorizado_devolucion %}
-                        <br><small style="color: #555; font-weight: normal;">Legajo: {{ mov.autorizado_devolucion.legajo|default:"-" }}</small>
-                    {% endif %}
-                </td>
-                <td>{{ mov.fecha_devolucion|date:"d/m/Y H:i"|default:"-- EN USO --" }}</td>
-                <td>{{ mov.agente_recibe.first_name|default:"-" }} {{ mov.agente_recibe.last_name|default:"" }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
+                <tbody>
+                    {% for mov in movimientos %}
+                    <tr>
+                        <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
+                        <td>{{ mov.llave.codigo_nfc }}</td>
+                        <td class="sector-historial">
+                            {{ mov.llave.oficina.nombre }}<br>
+                            <small>{{ mov.llave.oficina.edificio.nombre }}</small>
+                        </td>
+                        <td>
+                            {{ mov.autorizado.nombre_completo }}
+                            {% if mov.autorizado.tipo == 'MAESTRANZA' %}
+                            <br><span class="badge badge-gris">Maestranza</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ mov.autorizado.legajo|default:"No registrado" }}</td>
+                        <td>{{ mov.agente_entrega.get_full_name|default:"—" }}</td>
+                        <td>{% if mov.fecha_devolucion %}{{ mov.fecha_devolucion|date:"d/m/Y H:i" }}{% else %}En uso{% endif %}</td>
+                        <td>
+                            {% if mov.autorizado_devolucion %}
+                            {{ mov.autorizado_devolucion.nombre_completo }}
+                            {% if mov.autorizado_devolucion.tipo == 'MAESTRANZA' %}
+                            <br><span class="badge badge-gris">Maestranza</span>
+                            {% endif %}
+                            {% elif mov.fecha_devolucion %}
+                            No registrado
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>{% if mov.fecha_devolucion %}{{ mov.autorizado_devolucion.legajo|default:"No registrado" }}{% else %}—{% endif %}</td>
+                        <td>{{ mov.agente_recibe.get_full_name|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
             </table> 
         </div>
     </main>
