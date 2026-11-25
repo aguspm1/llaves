@@ -22,5 +22,7 @@
 </div>
 {% endif %}
 {% if user.es_jefatura_operativa %}
+{% if not puesto_sidebar_actual or puesto_sidebar_actual.modulo_llaves %}
 <a href="{% url 'reportes_llaves' %}">Reportes de llaves</a>
+{% endif %}
 {% endif %}

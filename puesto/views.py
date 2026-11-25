@@ -662,6 +662,11 @@ def reportes_llaves(request):
     if request.method == 'POST':
         accion = request.POST.get('accion', '')
         if accion == 'cerrar':
+            motivo_cierre = request.POST.get('motivo_cierre', '').strip()
+            if not motivo_cierre:
+                messages.error(request, 'Escriba el motivo del cierre.')
+                return redirect('reportes_llaves')
+
             reporte = get_object_or_404(
                 ReporteLlave,
                 pk=request.POST.get('reporte_id'),
@@ -669,7 +674,7 @@ def reportes_llaves(request):
             )
             reporte.fecha_cierre = timezone.now()
             reporte.cerrado_por = request.user
-            reporte.motivo_cierre = 'Cierre manual por jefatura'
+            reporte.motivo_cierre = motivo_cierre
             reporte.save(update_fields=[
                 'fecha_cierre', 'cerrado_por', 'motivo_cierre',
             ])

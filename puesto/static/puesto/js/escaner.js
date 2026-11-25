@@ -66,7 +66,11 @@
 
     document.addEventListener('click', (e) => {
         if (modal && modal.classList.contains('oculto') && e.target.id !== 'btn-cancelar' && inputNfc) {
-            inputNfc.focus();
+            setTimeout(() => {
+                if (!document.querySelector('.modal-overlay:not(.oculto)')) {
+                    inputNfc.focus();
+                }
+            });
         }
     });
 

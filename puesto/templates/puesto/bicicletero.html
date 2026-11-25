@@ -8,7 +8,7 @@
             <div class="menu-links">
                 {% include 'puesto/_selector_puesto_sidebar.html' %}
                 {% if llaves_habilitado %}
-                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'dashboard' %}">Tablero de llaves</a>
                 {% endif %}
                 <a href="{% url 'bicicletero' %}" class="activo">Bicicletero</a>
                 {% if control_automotor_habilitado %}
@@ -149,7 +149,7 @@
                 </div>
                 <div class="modal-pie">
                     <button type="button" class="btn-secundario" data-cancelar-devolucion>Cancelar</button>
-                    <button type="button" class="btn-primario" id="btn-confirmar-devolucion">Confirmar devolución</button>
+                    <button type="button" class="btn-primario" id="btn-confirmar-devolucion">Aceptar</button>
                 </div>
             </div>
         </div>

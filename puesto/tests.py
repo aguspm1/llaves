@@ -963,7 +963,7 @@ class ControlAutomotorTests(TestCase):
         response = self.client.get(reverse('control_automotor'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'Llaves en Tablero')
+        self.assertNotContains(response, 'Tablero de llaves')
         self.assertContains(response, 'Bicicletero')
         self.assertEqual(list(Auto.objects.order_by('numero').values_list('numero', flat=True)), [1, 2, 3, 4])
         for numero in range(1, 5):
@@ -1879,7 +1879,7 @@ class BicicleteroTests(TestCase):
         response = self.client.get(reverse('control_automotor'))
         self.assertContains(response, reverse('bicicletero'))
         self.assertContains(response, 'Bicicletero')
-        self.assertNotContains(response, 'Llaves en Tablero')
+        self.assertNotContains(response, 'Tablero de llaves')
 
     def test_historial_sidebar_links_to_bicicletero_returns(self):
         puesto_llaves = PuestoSeguridad.objects.create(
@@ -2272,6 +2272,9 @@ class ReportesLlavesTests(TestCase):
         self.assertFalse(reporte.revisiones.exists())
         dashboard = self.client.get(reverse('dashboard'))
         self.assertContains(dashboard, 'badge-llave-reportada">Reportada')
+        self.assertNotContains(
+            dashboard, 'aria-label="Reportar llave NFC-EN-USO"'
+        )
         self.llave_en_uso.refresh_from_db()
         self.assertEqual(self.llave_en_uso.estado, 'En Uso')
 
@@ -2313,6 +2316,39 @@ class ReportesLlavesTests(TestCase):
 
         self.assertRedirects(response, reverse('dashboard'))
         self.assertFalse(ReporteLlave.objects.exists())
+
+    def test_jefatura_report_link_is_hidden_without_key_module(self):
+        jefatura = Usuario.objects.create_user(
+            dni='reportes-jefe-puesto-sin-llaves',
+            first_name='Jefa',
+            last_name='Puesto',
+            password='reportes-jefe-puesto-sin-llaves',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        puesto_sin_llaves = PuestoSeguridad.objects.create(
+            nombre='Puesto 14',
+            edificio=self.edificio,
+            modulo_llaves=False,
+        )
+        self.client.force_login(jefatura)
+        session = self.client.session
+        session['puesto_id'] = puesto_sin_llaves.id
+        session.save()
+
+        response = self.client.get(reverse('reportes_llaves'))
+
+        self.assertNotContains(
+            response, f'href="{reverse("reportes_llaves")}"'
+        )
+
+        session = self.client.session
+        session.pop('puesto_id', None)
+        session.save()
+        response_global = self.client.get(reverse('reportes_llaves'))
+        self.assertContains(
+            response_global, f'href="{reverse("reportes_llaves")}"'
+        )
 
     def test_all_jefaturas_can_review_and_comment_on_reports(self):
         reporte = ReporteLlave.objects.create(
@@ -2421,20 +2457,58 @@ class ReportesLlavesTests(TestCase):
         response = self.client.post(reverse('reportes_llaves'), {
             'accion': 'cerrar',
             'reporte_id': reporte.id,
+            'motivo_cierre': 'La llave fue encontrada y no requiere cambio.',
         })
 
         self.assertRedirects(response, reverse('reportes_llaves'))
         reporte.refresh_from_db()
         self.assertIsNotNone(reporte.fecha_cierre)
         self.assertEqual(reporte.cerrado_por, jefatura)
-        self.assertEqual(reporte.motivo_cierre, 'Cierre manual por jefatura')
-        self.assertNotContains(
-            self.client.get(reverse('reportes_llaves')), 'NFC-EN-USO'
+        self.assertEqual(
+            reporte.motivo_cierre,
+            'La llave fue encontrada y no requiere cambio.',
+        )
+        reportes_abiertos = self.client.get(reverse('reportes_llaves'))
+        self.assertNotContains(reportes_abiertos, 'NFC-EN-USO')
+        self.assertContains(reportes_abiertos, 'class="menu-historial-toggle"')
+        self.assertContains(reportes_abiertos, 'Historial')
+        self.assertContains(
+            reportes_abiertos, reverse('historial_reportes_llaves')
         )
         historial = self.client.get(reverse('historial_reportes_llaves'))
         self.assertContains(historial, 'NFC-EN-USO')
-        self.assertContains(historial, 'Cierre manual por jefatura')
+        self.assertContains(
+            historial, 'La llave fue encontrada y no requiere cambio.'
+        )
         self.assertContains(historial, 'Jefa Cierre')
+
+    def test_jefatura_must_provide_a_reason_to_close_report(self):
+        reporte = ReporteLlave.objects.create(
+            llave=self.llave_en_uso,
+            reportante=self.agente,
+            reportante_nombre=self.agente.get_full_name(),
+            motivo='La llave fue reportada como perdida.',
+        )
+        jefatura = Usuario.objects.create_user(
+            dni='reportes-jefe-cierre-sin-motivo',
+            first_name='Jefa',
+            last_name='Sin Motivo',
+            password='reportes-jefe-cierre-sin-motivo',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        self.client.force_login(jefatura)
+
+        response = self.client.post(reverse('reportes_llaves'), {
+            'accion': 'cerrar',
+            'reporte_id': reporte.id,
+            'motivo_cierre': '   ',
+        })
+
+        self.assertRedirects(response, reverse('reportes_llaves'))
+        reporte.refresh_from_db()
+        self.assertIsNone(reporte.fecha_cierre)
+        self.assertEqual(reporte.motivo_cierre, '')
 
     def test_returning_key_closes_reports_and_moves_them_to_history(self):
         reporte = ReporteLlave.objects.create(

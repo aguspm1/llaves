@@ -10,7 +10,7 @@
             <div class="menu-links">
                 {% include 'puesto/_selector_puesto_sidebar.html' %}
                 {% if llaves_habilitado %}
-                <a href="{% url 'dashboard' %}" class="activo">Llaves en Tablero</a>
+                <a href="{% url 'dashboard' %}" class="activo">Tablero de llaves</a>
                 {% endif %}
                 {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
@@ -89,7 +89,7 @@
 
         {% if operaciones_habilitadas %}
         <div class="barra-escaner">
-            <input type="text" id="input-nfc" placeholder="Escanee una llave o ingrese el código NFC..." autofocus>
+            <input type="text" id="input-nfc" placeholder="Ingrese el código de la llave..." autofocus>
         </div>
         {% endif %}
 

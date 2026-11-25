@@ -9,7 +9,7 @@
             <div class="menu-links">
                 {% include 'puesto/_selector_puesto_sidebar.html' %}
                 {% if llaves_habilitado %}
-                <a href="{% url 'dashboard' %}">Llaves en Tablero</a>
+                <a href="{% url 'dashboard' %}">Tablero de llaves</a>
                 {% endif %}
                 {% if bicicletero_habilitado %}
                 <a href="{% url 'bicicletero' %}">Bicicletero</a>
@@ -136,7 +136,6 @@
                         {{ form_salida.destino }}
                         {{ form_salida.destino.errors }}
                     </div>
-                    <p class="ayuda-form">El destino se solicita salvo que el chofer tenga habilitado destino libre.</p>
                 </div>
                 <div class="modal-pie">
                     <button type="button" class="btn-secundario" data-cerrar-automotor>Cancelar</button>

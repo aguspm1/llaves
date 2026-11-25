@@ -162,14 +162,13 @@ td { padding: 16px 20px; font-size: 14px; border-bottom: 1px solid var(--color-b
 .sector-historial small { color: #64748b; font-size: 11px; }
 .contenedor-reportes-llaves { overflow-x: auto; }
 .tabla-reportes-llave { min-width: 1280px; }
-.form-seguimiento-reporte { display: flex; min-width: 230px; flex-direction: column; gap: 6px; }
-.form-seguimiento-reporte label { color: #475569; font-size: 11px; font-weight: 600; }
-.form-seguimiento-reporte textarea { width: 100%; padding: 8px; border: 1px solid var(--color-borde); border-radius: 6px; font-size: 12px; resize: vertical; }
+.form-seguimiento-reporte, .form-cerrar-reporte { display: flex; min-width: 230px; flex-direction: column; gap: 6px; }
+.form-seguimiento-reporte label, .form-cerrar-reporte label { color: #475569; font-size: 11px; font-weight: 600; }
+.form-seguimiento-reporte textarea, .form-cerrar-reporte textarea { width: 100%; padding: 8px; border: 1px solid var(--color-borde); border-radius: 6px; font-size: 12px; resize: vertical; }
 .revision-reporte-llave { display: grid; justify-items: start; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--color-borde); }
 .revision-reporte-llave:last-child { border-bottom: 0; }
 .revision-reporte-llave p { margin: 0; white-space: pre-wrap; }
 .form-seguimiento-reporte .btn-primario { padding: 7px 10px; font-size: 12px; }
-.form-cerrar-reporte { min-width: 120px; }
 .btn-cerrar-reporte { color: #991b1b; border-color: #fecaca; }
 tr:last-child td { border-bottom: none; }
 tr:hover { background-color: #f8fafc; }
@@ -322,8 +321,8 @@ button.link-peligro { background: none; border: 0; padding: 0; cursor: pointer; 
 .modal-overlay.oculto .modal-contenido { transform: translateY(-20px) scale(0.95); }
 .modal-cabecera { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid var(--color-borde); }
 .modal-cabecera h3 { color: var(--color-texto); font-size: 18px; margin: 0; }
-.btn-cerrar-modal { background: none; border: none; font-size: 24px; color: #94a3b8; cursor: pointer; line-height: 1;}
-.btn-cerrar-modal:hover { color: #0f172a; }
+.modal-cabecera .btn-cerrar-modal { background: none; border: none; font-size: 24px; color: #94a3b8; cursor: pointer; line-height: 1;}
+.modal-cabecera .btn-cerrar-modal:hover { color: #0f172a; }
 .modal-cuerpo { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .modal-cuerpo p { color: #64748b; font-size: 14px; margin: 0;}
 .modal-cuerpo input, .modal-cuerpo select, .modal-cuerpo textarea { padding: 14px; font-size: 16px; border: 2px solid var(--color-borde); border-radius: 8px; outline: none; transition: 0.2s; width: 100%; box-sizing: border-box;}
