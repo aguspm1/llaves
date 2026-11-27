@@ -114,13 +114,14 @@ class Usuario(AbstractUser):
 class Oficina(models.Model):
     nombre = models.CharField(max_length=100)
     edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE)
+    activo= models.BooleanField(default=True)
     def __str__(self): return f"{self.nombre} - {self.edificio.nombre}"
 
 class Llave(models.Model):
     codigo_nfc = models.CharField(max_length=100, unique=True)
     oficina = models.ForeignKey(Oficina, on_delete=models.CASCADE)
     estado = models.CharField(max_length=20, choices=[('Disponible','Disponible'),('En Uso','En Uso')], default='Disponible')
-    
+    activo = models.BooleanField(default=True)
     def __str__(self): return f"Llave: {self.oficina.nombre}"
 
 # --- 4. AUTORIZADOS (Personal, Maestranza, etc.) ---
@@ -155,7 +156,7 @@ class Autorizado(models.Model):
 
 # --- 5. AUDITORÍA (Aquí queda registrado todo) ---
 class RegistroMovimiento(models.Model):
-    llave = models.ForeignKey(Llave, on_delete=models.CASCADE)
+    llave = models.ForeignKey(Llave, on_delete=models.PROTECT)
     autorizado = models.ForeignKey(Autorizado, on_delete=models.CASCADE)
     agente_entrega = models.ForeignKey(Usuario, related_name='entregas', on_delete=models.SET_NULL, null=True)
     puesto_entrega = models.ForeignKey(

@@ -24,10 +24,8 @@
                         <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
                         {% endif %}
                         <a href="{% url 'historial_automotor' %}">Control Automotor</a>
-                        {% if bicicletero_habilitado %}
                         {% if llaves_habilitado %}
                         <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
-                        {% endif %}
                         {% endif %}
                         {% if user.es_jefatura_operativa %}
                         <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>

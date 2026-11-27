@@ -1,114 +1,128 @@
-import json
 from datetime import datetime, timezone as datetime_timezone
 from io import BytesIO
+import json
 from unittest.mock import patch
 
-from openpyxl import load_workbook
 from django.contrib.messages import get_messages
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
+
 from .forms import AutorizadoForm, RegistroUsuarioForm
 from .models import (
-    Auto, Autorizado, Chofer, RegistroAutomotor, RegistroBicicletero,
-    RegistroMovimiento, ReporteLlave, Usuario, PuestoSeguridad, Edificio,
-    Oficina, Llave,
+    Auto,
+    Autorizado,
+    Chofer,
+    Edificio,
+    Llave,
+    Oficina,
+    PuestoSeguridad,
+    RegistroAutomotor,
+    RegistroBicicletero,
+    RegistroMovimiento,
+    ReporteLlave,
+    Usuario,
 )
 
 
-class ApiNfcTests(TestCase):
+class PruebasApiNfcYGeneralTests(TestCase):
     def setUp(self):
-        self.user = Usuario.objects.create_user(
+        self.usuario = Usuario.objects.create_user(
             dni='12345678',
-            first_name='Test',
-            last_name='User',
+            first_name='Usuario',
+            last_name='Prueba',
             password='12345678',
         )
 
-    def test_procesar_nfc_invalid_json_returns_error_response(self):
-        self.client.force_login(self.user)
+    def test_procesar_nfc_con_json_invalido_devuelve_error(self):
+        self.client.force_login(self.usuario)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             '/api/procesar-nfc/',
-            data='not-json',
+            data='no-es-json',
             content_type='application/json',
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(respuesta.status_code, 400)
         self.assertJSONEqual(
-            response.content,
-            {'status': 'error', 'mensaje': 'Formato JSON inválido'}
+            respuesta.content,
+            {'status': 'error', 'mensaje': 'Formato JSON inválido'},
         )
 
-    def test_procesar_nfc_without_code_returns_clear_error(self):
-        self.client.force_login(self.user)
+    def test_procesar_nfc_sin_codigo_devuelve_error_claro(self):
+        self.client.force_login(self.usuario)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             '/api/procesar-nfc/',
             data='{}',
             content_type='application/json',
         )
 
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(respuesta.status_code, 400)
         self.assertJSONEqual(
-            response.content,
-            {'status': 'error', 'mensaje': 'Ingrese un código NFC válido'}
+            respuesta.content,
+            {'status': 'error', 'mensaje': 'Ingrese un código NFC válido'},
         )
 
-    def test_archivar_usuario_requires_post(self):
+    def test_archivar_usuario_requiere_post(self):
         admin = Usuario.objects.create_user(
             dni='admin01',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='admin01',
             es_admin=True,
             is_staff=True,
         )
-        usuario = Usuario.objects.create_user(
+        otro_usuario = Usuario.objects.create_user(
             dni='user02',
-            first_name='User',
-            last_name='Two',
+            first_name='Usuario',
+            last_name='Dos',
             password='user02',
         )
         self.client.force_login(admin)
 
-        response = self.client.get(reverse('archivar_usuario', args=[usuario.id]))
+        respuesta = self.client.get(reverse('archivar_usuario', args=[otro_usuario.id]))
 
-        self.assertEqual(response.status_code, 405)
-        usuario.refresh_from_db()
-        self.assertTrue(usuario.is_active)
+        self.assertEqual(respuesta.status_code, 405)
+        otro_usuario.refresh_from_db()
+        self.assertTrue(otro_usuario.is_active)
 
-    def test_archivar_autorizado_requires_post(self):
+    def test_archivar_autorizado_requiere_post(self):
         admin = Usuario.objects.create_user(
             dni='admin02',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='admin02',
             es_admin=True,
             is_staff=True,
         )
-        autorizado = Autorizado.objects.create(nombre_completo='Test Autorizado', tipo='PERSONAL', activo=True)
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Autorizado Prueba',
+            tipo='PERSONAL',
+            activo=True,
+        )
         self.client.force_login(admin)
 
-        response = self.client.get(reverse('archivar_autorizado', args=[autorizado.id]))
+        respuesta = self.client.get(reverse('archivar_autorizado', args=[autorizado.id]))
 
-        self.assertEqual(response.status_code, 405)
+        self.assertEqual(respuesta.status_code, 405)
         autorizado.refresh_from_db()
         self.assertTrue(autorizado.activo)
 
-    def test_user_creation_shows_success_message(self):
+    def test_crear_usuario_muestra_mensaje_de_exito(self):
         admin = Usuario.objects.create_user(
             dni='admin03',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='admin03',
             es_admin=True,
             is_staff=True,
         )
         self.client.force_login(admin)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('registrar_usuario'),
             {
                 'rol': 'AGENTE',
@@ -123,21 +137,21 @@ class ApiNfcTests(TestCase):
             follow=True,
         )
 
-        messages = list(get_messages(response.wsgi_request))
-        self.assertTrue(any(msg.message == 'Usuario creado correctamente.' for msg in messages))
+        mensajes = list(get_messages(respuesta.wsgi_request))
+        self.assertTrue(any(m.message == 'Usuario creado correctamente.' for m in mensajes))
 
-    def test_new_subdirector_can_log_in_with_initial_dni_password(self):
+    def test_nuevo_subdirector_puede_iniciar_sesion_con_dni_como_clave(self):
         admin = Usuario.objects.create_user(
             dni='subdirector-login-admin',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='subdirector-login-admin',
             es_admin=True,
             is_staff=True,
         )
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('registrar_usuario'), {
+        respuesta = self.client.post(reverse('registrar_usuario'), {
             'rol': 'AGENTE',
             'dni': '87654321',
             'first_name': 'Subdirectora',
@@ -149,26 +163,26 @@ class ApiNfcTests(TestCase):
             'division': '',
         })
 
-        self.assertRedirects(response, reverse('registrar_usuario'))
+        self.assertRedirects(respuesta, reverse('registrar_usuario'))
         self.client.logout()
 
-        response = self.client.post(reverse('login'), {
+        respuesta = self.client.post(reverse('login'), {
             'username': '87654321',
             'password': '87654321',
         })
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(respuesta.status_code, 302)
         self.assertEqual(
             self.client.session['_auth_user_id'],
             str(Usuario.objects.get(dni='87654321').pk),
         )
 
-    def test_editing_user_always_sets_password_to_current_dni(self):
+    def test_editar_usuario_actualiza_clave_al_dni_vigente(self):
         admin = Usuario.objects.create_user(
-            dni='edit-agent-login-admin',
+            dni='editar-agente-login-admin',
             first_name='Admin',
-            last_name='Login',
-            password='edit-agent-login-admin',
+            last_name='Acceso',
+            password='editar-agente-login-admin',
             es_admin=True,
             is_staff=True,
         )
@@ -185,7 +199,7 @@ class ApiNfcTests(TestCase):
         )
         self.client.force_login(admin)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('editar_usuario', args=[agente.id]),
             {
                 'rol': 'AGENTE',
@@ -200,23 +214,24 @@ class ApiNfcTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse('registrar_usuario'))
+        self.assertRedirects(respuesta, reverse('registrar_usuario'))
         agente.refresh_from_db()
         self.assertEqual(agente.dni, '22222222')
         self.assertTrue(agente.check_password('22222222'))
         self.client.logout()
-        login = self.client.post(reverse('login'), {
+
+        ingreso = self.client.post(reverse('login'), {
             'username': '22222222',
             'password': '22222222',
         })
-        self.assertEqual(login.status_code, 302)
+        self.assertEqual(ingreso.status_code, 302)
         self.assertEqual(
             self.client.session['_auth_user_id'],
             str(agente.pk),
         )
         self.client.force_login(admin)
 
-        usuario_con_password_propio = Usuario.objects.create_user(
+        usuario_con_clave_propia = Usuario.objects.create_user(
             dni='44444444',
             first_name='Agente',
             last_name='Clave propia',
@@ -227,8 +242,8 @@ class ApiNfcTests(TestCase):
             departamento='SEGURIDAD',
             division='SEGURIDAD_MANANA',
         )
-        response = self.client.post(
-            reverse('editar_usuario', args=[usuario_con_password_propio.id]),
+        respuesta = self.client.post(
+            reverse('editar_usuario', args=[usuario_con_clave_propia.id]),
             {
                 'rol': 'AGENTE',
                 'dni': '55555555',
@@ -241,12 +256,12 @@ class ApiNfcTests(TestCase):
                 'division': 'SEGURIDAD_MANANA',
             },
         )
-        self.assertRedirects(response, reverse('registrar_usuario'))
-        usuario_con_password_propio.refresh_from_db()
-        self.assertTrue(usuario_con_password_propio.check_password('55555555'))
-        self.assertFalse(usuario_con_password_propio.check_password('clave-propia'))
+        self.assertRedirects(respuesta, reverse('registrar_usuario'))
+        usuario_con_clave_propia.refresh_from_db()
+        self.assertTrue(usuario_con_clave_propia.check_password('55555555'))
+        self.assertFalse(usuario_con_clave_propia.check_password('clave-propia'))
 
-        usuario_con_password_anterior = Usuario.objects.create_user(
+        usuario_con_clave_anterior = Usuario.objects.create_user(
             dni='33333333',
             first_name='Agente',
             last_name='Pendiente',
@@ -257,8 +272,8 @@ class ApiNfcTests(TestCase):
             departamento='SEGURIDAD',
             division='SEGURIDAD_MANANA',
         )
-        response = self.client.post(
-            reverse('editar_usuario', args=[usuario_con_password_anterior.id]),
+        respuesta = self.client.post(
+            reverse('editar_usuario', args=[usuario_con_clave_anterior.id]),
             {
                 'rol': 'AGENTE',
                 'dni': '33333333',
@@ -272,34 +287,34 @@ class ApiNfcTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse('registrar_usuario'))
-        usuario_con_password_anterior.refresh_from_db()
-        self.assertTrue(usuario_con_password_anterior.check_password('33333333'))
+        self.assertRedirects(respuesta, reverse('registrar_usuario'))
+        usuario_con_clave_anterior.refresh_from_db()
+        self.assertTrue(usuario_con_clave_anterior.check_password('33333333'))
 
-    def test_user_registration_form_exposes_hierarchy_choices(self):
+    def test_formulario_registro_usuario_expone_opciones_jerarquicas(self):
         admin = Usuario.objects.create_user(
-            dni='hierarchy-form-admin',
+            dni='jerarquia-form-admin',
             first_name='Admin',
-            last_name='User',
-            password='hierarchy-form-admin',
+            last_name='Sistema',
+            password='jerarquia-form-admin',
             es_admin=True,
             is_staff=True,
         )
         self.client.force_login(admin)
 
-        response = self.client.get(reverse('registrar_usuario'))
+        respuesta = self.client.get(reverse('registrar_usuario'))
 
-        self.assertContains(response, 'Cargo jerárquico')
-        self.assertContains(response, 'Subdirector/a')
-        self.assertContains(response, 'Seguridad — Turnos Especiales')
-        self.assertContains(response, 'Jefe de división — Turnos especiales noche')
+        self.assertContains(respuesta, 'Cargo jerárquico')
+        self.assertContains(respuesta, 'Subdirector/a')
+        self.assertContains(respuesta, 'Seguridad — Turnos Especiales')
+        self.assertContains(respuesta, 'Jefe de división — Turnos especiales noche')
 
-    def test_registration_handles_duplicate_legajo_integrity_error(self):
+    def test_alta_maneja_error_de_integridad_por_legajo_duplicado(self):
         admin = Usuario.objects.create_user(
-            dni='duplicate-legajo-admin',
+            dni='legajo-duplicado-admin',
             first_name='Admin',
-            last_name='User',
-            password='duplicate-legajo-admin',
+            last_name='Sistema',
+            password='legajo-duplicado-admin',
             es_admin=True,
             is_staff=True,
         )
@@ -311,7 +326,7 @@ class ApiNfcTests(TestCase):
                 'UNIQUE constraint failed: puesto_usuario.legajo'
             ),
         ):
-            response = self.client.post(reverse('registrar_usuario'), {
+            respuesta = self.client.post(reverse('registrar_usuario'), {
                 'rol': 'AGENTE',
                 'dni': '99887766',
                 'first_name': 'Nuevo',
@@ -322,23 +337,23 @@ class ApiNfcTests(TestCase):
                 'division': 'SEGURIDAD_MANANA',
             })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertContains(
-            response,
+            respuesta,
             'Ya existe un usuario con este número de legajo.',
         )
         self.assertContains(
-            response,
+            respuesta,
             'id="open-modal-marker" data-open-modal="modal-usuario"',
         )
-        self.assertIn('legajo', response.context['form'].errors)
+        self.assertIn('legajo', respuesta.context['form'].errors)
 
-    def test_registration_shows_validation_error_for_existing_legajo(self):
+    def test_alta_muestra_error_si_el_legajo_ya_existe(self):
         admin = Usuario.objects.create_user(
-            dni='existing-legajo-admin',
+            dni='legajo-existente-admin',
             first_name='Admin',
-            last_name='User',
-            password='existing-legajo-admin',
+            last_name='Sistema',
+            password='legajo-existente-admin',
             es_admin=True,
             is_staff=True,
         )
@@ -351,7 +366,7 @@ class ApiNfcTests(TestCase):
         )
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('registrar_usuario'), {
+        respuesta = self.client.post(reverse('registrar_usuario'), {
             'rol': 'AGENTE',
             'dni': '87654321',
             'first_name': 'Nuevo',
@@ -362,19 +377,19 @@ class ApiNfcTests(TestCase):
             'division': 'SEGURIDAD_MANANA',
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertContains(
-            response,
+            respuesta,
             'Ya existe un usuario con este número de legajo.',
         )
-        self.assertIn('legajo', response.context['form'].errors)
+        self.assertIn('legajo', respuesta.context['form'].errors)
 
-    def test_registration_page_shows_subdirector_hierarchy(self):
+    def test_pantalla_registro_muestra_organigrama_jerarquico(self):
         admin = Usuario.objects.create_user(
-            dni='hierarchy-tree-admin',
+            dni='organigrama-admin',
             first_name='Admin',
-            last_name='User',
-            password='hierarchy-tree-admin',
+            last_name='Sistema',
+            password='organigrama-admin',
             es_admin=True,
             is_staff=True,
         )
@@ -421,33 +436,33 @@ class ApiNfcTests(TestCase):
         )
         self.client.force_login(admin)
 
-        response = self.client.get(reverse('registrar_usuario'))
+        respuesta = self.client.get(reverse('registrar_usuario'))
 
-        organigrama = response.context['organigrama']
-        self.assertContains(response, 'Organigrama institucional')
-        self.assertContains(response, '<details class="organigrama-persona">')
+        organigrama = respuesta.context['organigrama']
+        self.assertContains(respuesta, 'Organigrama institucional')
+        self.assertContains(respuesta, '<details class="organigrama-persona">')
         self.assertContains(
-            response, '<summary class="organigrama-persona-nombre">'
+            respuesta, '<summary class="organigrama-persona-nombre">'
         )
-        self.assertContains(response, '<div class="organigrama-persona-menu">')
+        self.assertContains(respuesta, '<div class="organigrama-persona-menu">')
         self.assertContains(
-            response,
+            respuesta,
             'Seleccione un nombre para ver las opciones de edición y archivo.',
         )
-        self.assertContains(response, 'División Administrativa')
-        self.assertContains(response, 'Personal de seguridad')
-        self.assertContains(response, '+ Agregar personal')
-        self.assertContains(response, 'Subdirección')
-        self.assertContains(response, subdirectora.get_full_name())
-        self.assertContains(response, jefa_seguridad.get_full_name())
-        self.assertContains(response, jefa_especiales.get_full_name())
+        self.assertContains(respuesta, 'División Administrativa')
+        self.assertContains(respuesta, 'Personal de seguridad')
+        self.assertContains(respuesta, '+ Agregar personal')
+        self.assertContains(respuesta, 'Subdirección')
+        self.assertContains(respuesta, subdirectora.get_full_name())
+        self.assertContains(respuesta, jefa_seguridad.get_full_name())
+        self.assertContains(respuesta, jefa_especiales.get_full_name())
         self.assertEqual(organigrama['administrativos'], [admin])
-        self.assertNotContains(response, 'Usuarios Activos')
+        self.assertNotContains(respuesta, 'Usuarios Activos')
         self.assertContains(
-            response, reverse('editar_usuario', args=[agente.id])
+            respuesta, reverse('editar_usuario', args=[agente.id])
         )
         self.assertContains(
-            response, reverse('archivar_usuario', args=[agente.id])
+            respuesta, reverse('archivar_usuario', args=[agente.id])
         )
         self.assertEqual(len(organigrama['departamentos'][0]['divisiones']), 4)
         self.assertEqual(len(organigrama['departamentos'][1]['divisiones']), 2)
@@ -460,47 +475,45 @@ class ApiNfcTests(TestCase):
             [agente],
         )
 
-    def test_turno_is_required_only_for_division_heads_and_agents(self):
-        no_turno_roles = [
+    def test_turno_es_obligatorio_solo_para_jefes_de_division_y_agentes(self):
+        roles_sin_turno = [
             ('AGENTE', 'SUBDIRECTOR', '', ''),
             ('AGENTE', 'JEFE_DEPARTAMENTO', 'SEGURIDAD', ''),
             ('ADMIN', 'AGENTE', '', ''),
         ]
-        for index, (rol, nivel, departamento, division) in enumerate(
-            no_turno_roles
-        ):
-            form = RegistroUsuarioForm(data={
+        for indice, (rol, nivel, departamento, division) in enumerate(roles_sin_turno):
+            formulario = RegistroUsuarioForm(data={
                 'rol': rol,
-                'dni': f'9000000{index}',
+                'dni': f'9000000{indice}',
                 'first_name': 'Persona',
                 'last_name': 'SinTurno',
-                'legajo': f'ST-{index}' if rol == 'AGENTE' else '',
+                'legajo': f'ST-{indice}' if rol == 'AGENTE' else '',
                 'turno': '',
                 'nivel_jerarquico': nivel,
                 'departamento': departamento,
                 'division': division,
             })
 
-            self.assertTrue(form.is_valid(), form.errors)
-            self.assertIsNone(form.cleaned_data['turno'])
+            self.assertTrue(formulario.is_valid(), formulario.errors)
+            self.assertIsNone(formulario.cleaned_data['turno'])
 
-        for index, nivel in enumerate(['JEFE_DIVISION', 'AGENTE'], start=3):
-            form = RegistroUsuarioForm(data={
+        for indice, nivel in enumerate(['JEFE_DIVISION', 'AGENTE'], start=3):
+            formulario = RegistroUsuarioForm(data={
                 'rol': 'AGENTE',
-                'dni': f'9000000{index}',
+                'dni': f'9000000{indice}',
                 'first_name': 'Persona',
                 'last_name': 'ConTurno',
-                'legajo': f'CT-{index}',
+                'legajo': f'CT-{indice}',
                 'turno': '',
                 'nivel_jerarquico': nivel,
                 'departamento': 'SEGURIDAD',
                 'division': 'SEGURIDAD_MANANA',
             })
 
-            self.assertFalse(form.is_valid())
-            self.assertIn('turno', form.errors)
+            self.assertFalse(formulario.is_valid())
+            self.assertIn('turno', formulario.errors)
 
-    def test_turno_choices_include_special_shifts(self):
+    def test_turnos_incluyen_turnos_especiales(self):
         turnos = dict(Usuario.TURNO_CHOICES)
         self.assertIn('NOCHE_1', turnos)
         self.assertIn('NOCHE_2', turnos)
@@ -508,29 +521,29 @@ class ApiNfcTests(TestCase):
         self.assertIn('ESPECIAL_TARDE', turnos)
         self.assertIn('ESPECIAL_NOCTURNO', turnos)
 
-    def test_dashboard_shows_active_security_post_context(self):
+    def test_tablero_muestra_puesto_activo_de_sesion(self):
         edificio = Edificio.objects.create(nombre='Edificio Norte')
         puesto = PuestoSeguridad.objects.create(
             nombre='Recepción Norte',
             edificio=edificio,
             modulo_llaves=True,
         )
-        self.client.force_login(self.user)
-        session = self.client.session
-        session['puesto_id'] = puesto.id
-        session.save()
+        self.client.force_login(self.usuario)
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
 
-        response = self.client.get(reverse('dashboard'))
+        respuesta = self.client.get(reverse('dashboard'))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Recepción Norte')
-        self.assertContains(response, 'Edificio Norte')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Recepción Norte')
+        self.assertContains(respuesta, 'Edificio Norte')
 
-    def test_archivar_oficina_marks_it_inactive(self):
+    def test_archivar_oficina_la_marca_como_inactiva(self):
         admin = Usuario.objects.create_user(
             dni='admin04',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='admin04',
             es_admin=True,
             is_staff=True,
@@ -539,17 +552,17 @@ class ApiNfcTests(TestCase):
         oficina = Oficina.objects.create(nombre='Oficina 200', edificio=edificio, activo=True)
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('archivar_oficina', args=[oficina.id]))
+        respuesta = self.client.post(reverse('archivar_oficina', args=[oficina.id]))
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         oficina.refresh_from_db()
         self.assertFalse(oficina.activo)
 
-    def test_archivar_llave_marks_it_inactive(self):
+    def test_archivar_llave_la_marca_como_inactiva(self):
         admin = Usuario.objects.create_user(
             dni='admin05',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='admin05',
             es_admin=True,
             is_staff=True,
@@ -559,13 +572,13 @@ class ApiNfcTests(TestCase):
         llave = Llave.objects.create(codigo_nfc='LLAVE-TEST', oficina=oficina, activo=True)
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('archivar_llave', args=[llave.id]))
+        respuesta = self.client.post(reverse('archivar_llave', args=[llave.id]))
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         llave.refresh_from_db()
         self.assertFalse(llave.activo)
 
-    def test_personal_autorizado_can_be_added_for_same_office(self):
+    def test_alta_autorizado_valida_oficina_legajo_y_dni_segun_tipo(self):
         edificio = Edificio.objects.create(nombre='Edificio Sur')
         oficina = Oficina.objects.create(nombre='Oficina 101', edificio=edificio)
         Autorizado.objects.create(
@@ -576,16 +589,16 @@ class ApiNfcTests(TestCase):
             activo=True,
         )
 
-        form = AutorizadoForm(data={
+        formulario = AutorizadoForm(data={
             'nombre_completo': 'Luis Gómez',
             'tipo': 'PERSONAL',
             'oficina': oficina.id,
             'legajo': 'L-002',
         })
 
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data['oficina'], oficina)
-        self.assertIsNone(form.cleaned_data['dni'])
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+        self.assertEqual(formulario.cleaned_data['oficina'], oficina)
+        self.assertIsNone(formulario.cleaned_data['dni'])
 
         contratado_sin_dni = AutorizadoForm(data={
             'nombre_completo': 'Chofer Contratado',
@@ -650,25 +663,25 @@ class SubdireccionGlobalTests(TestCase):
         )
         self.client.force_login(self.subdirectora)
 
-    def test_subdirectora_has_global_views_without_admin_access_or_post(self):
+    def test_subdirectora_tiene_vista_global_sin_admin_ni_operar_sin_puesto(self):
         PuestoSeguridad.objects.create(
             nombre='Puesto Norte Anexo',
             edificio=self.oficina_norte.edificio,
             modulo_llaves=True,
         )
-        dashboard = self.client.get(reverse('dashboard'))
+        tablero = self.client.get(reverse('dashboard'))
 
-        self.assertEqual(dashboard.status_code, 200)
-        self.assertContains(dashboard, 'Vista Global (Subdirección)')
+        self.assertEqual(tablero.status_code, 200)
+        self.assertContains(tablero, 'Vista Global (Subdirección)')
         self.assertContains(
-            dashboard, 'Tablero compartido por los puestos de este edificio.'
+            tablero, 'Tablero compartido por los puestos de este edificio.'
         )
-        self.assertContains(dashboard, 'Oficina Norte Global')
-        self.assertContains(dashboard, 'Oficina Sur Global')
-        self.assertContains(dashboard, 'Ver puesto')
-        self.assertContains(dashboard, 'Puesto Norte Global')
-        self.assertContains(dashboard, 'aria-controls="submenu-puestos"')
-        grupos = dashboard.context['tablero_por_edificio']
+        self.assertContains(tablero, 'Oficina Norte Global')
+        self.assertContains(tablero, 'Oficina Sur Global')
+        self.assertContains(tablero, 'Ver puesto')
+        self.assertContains(tablero, 'Puesto Norte Global')
+        self.assertContains(tablero, 'aria-controls="submenu-puestos"')
+        grupos = tablero.context['tablero_por_edificio']
         self.assertEqual(len(grupos), 2)
         grupo_norte = next(
             grupo for grupo in grupos
@@ -682,7 +695,7 @@ class SubdireccionGlobalTests(TestCase):
             [llave.codigo_nfc for llave in grupo_norte['disponibles']],
             ['NFC-NORTE-GLOBAL'],
         )
-        self.assertNotContains(dashboard, 'input-nfc')
+        self.assertNotContains(tablero, 'input-nfc')
         self.assertContains(
             self.client.get(reverse('bicicletero')),
             'Vista de consulta. Para operar',
@@ -690,8 +703,9 @@ class SubdireccionGlobalTests(TestCase):
         self.assertNotContains(
             self.client.get(reverse('bicicletero')), 'data-asignar-espacio'
         )
-        self.assertNotContains(dashboard, 'Personal de seguridad')
-        self.assertNotContains(dashboard, 'Configuración')
+        self.assertNotContains(tablero, 'Personal de seguridad')
+        self.assertNotContains(tablero, 'Configuración')
+
         autorizado_norte = Autorizado.objects.create(
             nombre_completo='Usuario Historial Norte',
             tipo='PERSONAL',
@@ -714,18 +728,18 @@ class SubdireccionGlobalTests(TestCase):
             autorizado=autorizado_sur,
             agente_entrega=self.subdirectora,
         )
-        historial = self.client.get(reverse('historial'))
-        self.assertContains(historial, 'Usuario Historial Norte')
-        self.assertContains(historial, 'Usuario Historial Sur')
-        self.assertContains(historial, 'NFC-NORTE-GLOBAL')
-        self.assertContains(historial, 'Oficina Norte')
-        self.assertContains(historial, 'Edificio Norte')
-        self.assertNotContains(historial, 'Puesto de retiro')
-        encabezados = historial.content.decode().split('<thead>', 1)[1].split(
+        pantalla_historial = self.client.get(reverse('historial'))
+        self.assertContains(pantalla_historial, 'Usuario Historial Norte')
+        self.assertContains(pantalla_historial, 'Usuario Historial Sur')
+        self.assertContains(pantalla_historial, 'NFC-NORTE-GLOBAL')
+        self.assertContains(pantalla_historial, 'Oficina Norte')
+        self.assertContains(pantalla_historial, 'Edificio Norte')
+        self.assertNotContains(pantalla_historial, 'Puesto de retiro')
+        encabezados = pantalla_historial.content.decode().split('<thead>', 1)[1].split(
             '</thead>', 1
         )[0]
         self.assertIn('<th>Sector</th>', encabezados)
-        self.assertContains(historial, 'Edificio Norte Global')
+        self.assertContains(pantalla_historial, 'Edificio Norte Global')
         self.assertEqual(
             encabezados.index('<th>Fecha y hora de retiro</th>'),
             encabezados.index('<th>'),
@@ -742,7 +756,7 @@ class SubdireccionGlobalTests(TestCase):
             self.client.get(reverse('registrar_usuario')).status_code, 302
         )
 
-    def test_subdirector_and_department_head_can_download_histories(self):
+    def test_subdirector_y_jefe_departamento_pueden_descargar_historiales(self):
         jefa_departamento = Usuario.objects.create_user(
             dni='jefa-descargas',
             first_name='Jefa',
@@ -760,12 +774,12 @@ class SubdireccionGlobalTests(TestCase):
             departamento='SEGURIDAD',
             division='SEGURIDAD_MANANA',
         )
-        history_pages = [
+        pantallas_historial = [
             ('historial', 'Exportar PDF'),
             ('historial_bicicletero', 'Exportar PDF'),
             ('historial_automotor', 'Exportar PDF'),
         ]
-        export_views = [
+        vistas_exportacion = [
             'exportar_pdf',
             'exportar_excel',
             'exportar_historial_bicicletero_pdf',
@@ -776,14 +790,14 @@ class SubdireccionGlobalTests(TestCase):
 
         for usuario in (self.subdirectora, jefa_departamento):
             self.client.force_login(usuario)
-            for history_page, download_label in history_pages:
+            for nombre_vista, etiqueta_descarga in pantallas_historial:
                 self.assertContains(
-                    self.client.get(reverse(history_page)),
-                    download_label,
+                    self.client.get(reverse(nombre_vista)),
+                    etiqueta_descarga,
                 )
-            for export_view in export_views:
-                response = self.client.get(reverse(export_view))
-                self.assertEqual(response.status_code, 200, export_view)
+            for vista_exportar in vistas_exportacion:
+                respuesta = self.client.get(reverse(vista_exportar))
+                self.assertEqual(respuesta.status_code, 200, vista_exportar)
 
         self.client.force_login(jefa_division)
         self.assertEqual(
@@ -791,15 +805,15 @@ class SubdireccionGlobalTests(TestCase):
             302,
         )
 
-    def test_subdirectora_must_select_a_post_to_operate_keys(self):
-        scan = self.client.post(
+    def test_subdirectora_debe_elegir_puesto_para_operar_llaves(self):
+        escaneo = self.client.post(
             reverse('procesar_nfc'),
             data=json.dumps({'codigo_nfc': self.llave_sur.codigo_nfc}),
             content_type='application/json',
         )
 
-        self.assertEqual(scan.status_code, 403)
-        self.assertEqual(scan.json()['status'], 'error')
+        self.assertEqual(escaneo.status_code, 403)
+        self.assertEqual(escaneo.json()['status'], 'error')
         autorizado = Autorizado.objects.create(
             nombre_completo='Autorizado Global',
             tipo='PERSONAL',
@@ -825,13 +839,13 @@ class SubdireccionGlobalTests(TestCase):
             reverse('seleccionar_puesto'),
             {'puesto_id': self.puesto_sur.id},
         )
-        scan = self.client.post(
+        escaneo = self.client.post(
             reverse('procesar_nfc'),
             data=json.dumps({'codigo_nfc': self.llave_sur.codigo_nfc}),
             content_type='application/json',
         )
-        self.assertEqual(scan.status_code, 200)
-        self.assertEqual(scan.json()['action'], 'retiro_pendiente')
+        self.assertEqual(escaneo.status_code, 200)
+        self.assertEqual(escaneo.json()['action'], 'retiro_pendiente')
 
         confirmacion = self.client.post(
             reverse('confirmar_retiro'),
@@ -850,8 +864,8 @@ class SubdireccionGlobalTests(TestCase):
         self.assertEqual(self.llave_sur.estado, 'En Uso')
         self.assertContains(self.client.get(reverse('historial')), 'Puesto Sur Global')
 
-    def test_bicicletero_operations_require_and_record_selected_post(self):
-        response = self.client.post(reverse('bicicletero'), {
+    def test_bicicletero_requiere_y_registra_puesto_seleccionado(self):
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'entregar',
             'numero': '1',
             'nombre': 'Ana',
@@ -860,13 +874,13 @@ class SubdireccionGlobalTests(TestCase):
             'es_personal': 'False',
             'sector': '',
         })
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(respuesta.status_code, 403)
 
         self.client.post(
             reverse('seleccionar_puesto'),
             {'puesto_id': self.puesto_norte.id},
         )
-        response = self.client.post(reverse('bicicletero'), {
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'entregar',
             'numero': '1',
             'nombre': 'Ana',
@@ -875,7 +889,7 @@ class SubdireccionGlobalTests(TestCase):
             'es_personal': 'False',
             'sector': '',
         })
-        self.assertRedirects(response, reverse('bicicletero'))
+        self.assertRedirects(respuesta, reverse('bicicletero'))
         registro = RegistroBicicletero.objects.get(numero=1)
         self.assertEqual(registro.puesto_entrega, self.puesto_norte)
 
@@ -883,15 +897,15 @@ class SubdireccionGlobalTests(TestCase):
             reverse('seleccionar_puesto'),
             {'puesto_id': self.puesto_sur.id},
         )
-        response = self.client.post(reverse('bicicletero'), {
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'devolver',
             'numero': '1',
         })
-        self.assertRedirects(response, reverse('bicicletero'))
+        self.assertRedirects(respuesta, reverse('bicicletero'))
         registro.refresh_from_db()
         self.assertEqual(registro.puesto_recibe, self.puesto_sur)
 
-    def test_regular_agent_without_post_cannot_scan_globally(self):
+    def test_agente_sin_puesto_no_puede_escanear_globalmente(self):
         agente = Usuario.objects.create_user(
             dni='agente-local-sin-puesto',
             first_name='Agente',
@@ -900,16 +914,16 @@ class SubdireccionGlobalTests(TestCase):
         )
         self.client.force_login(agente)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('procesar_nfc'),
             data=json.dumps({'codigo_nfc': self.llave_sur.codigo_nfc}),
             content_type='application/json',
         )
 
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()['status'], 'error')
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(respuesta.json()['status'], 'error')
 
-    def test_regular_agent_remains_limited_to_selected_building(self):
+    def test_agente_con_puesto_queda_restringido_a_su_edificio(self):
         agente = Usuario.objects.create_user(
             dni='agente-local-con-puesto',
             first_name='Agente',
@@ -922,23 +936,23 @@ class SubdireccionGlobalTests(TestCase):
             edificio=self.oficina_norte.edificio,
             modulo_llaves=True,
         )
-        session = self.client.session
-        session['puesto_id'] = puesto.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('procesar_nfc'),
             data=json.dumps({'codigo_nfc': self.llave_sur.codigo_nfc}),
             content_type='application/json',
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['status'], 'error')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()['status'], 'error')
 
 
 class ControlAutomotorTests(TestCase):
     def setUp(self):
-        self.user = Usuario.objects.create_user(
+        self.usuario = Usuario.objects.create_user(
             dni='automotor-agent',
             first_name='Agente',
             last_name='Puesto 10',
@@ -951,28 +965,31 @@ class ControlAutomotorTests(TestCase):
             modulo_bicicletero=True,
             modulo_automotor=True,
         )
-        self.client.force_login(self.user)
-        session = self.client.session
-        session['puesto_id'] = self.puesto.id
-        session.save()
+        self.client.force_login(self.usuario)
+        sesion = self.client.session
+        sesion['puesto_id'] = self.puesto.id
+        sesion.save()
 
-    def test_control_page_lists_four_cars_and_pending_plates(self):
-        dashboard = self.client.get(reverse('dashboard'))
-        self.assertRedirects(dashboard, reverse('control_automotor'))
+    def test_pantalla_control_muestra_cuatro_autos_y_patentes_pendientes(self):
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertRedirects(tablero, reverse('control_automotor'))
 
-        response = self.client.get(reverse('control_automotor'))
+        respuesta = self.client.get(reverse('control_automotor'))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'Tablero de llaves')
-        self.assertContains(response, 'Bicicletero')
-        self.assertEqual(list(Auto.objects.order_by('numero').values_list('numero', flat=True)), [1, 2, 3, 4])
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, 'Tablero de llaves')
+        self.assertContains(respuesta, 'Bicicletero')
+        self.assertEqual(
+            list(Auto.objects.order_by('numero').values_list('numero', flat=True)),
+            [1, 2, 3, 4],
+        )
         for numero in range(1, 5):
-            self.assertContains(response, f'Vehículo pendiente ({numero})')
-        self.assertContains(response, 'Patente pendiente')
-        self.assertContains(response, 'Disponible')
-        self.assertNotContains(response, 'Cargar chofer')
+            self.assertContains(respuesta, f'Vehículo pendiente ({numero})')
+        self.assertContains(respuesta, 'Patente pendiente')
+        self.assertContains(respuesta, 'Disponible')
+        self.assertNotContains(respuesta, 'Cargar chofer')
 
-    def test_puesto_10_cannot_access_keys_module(self):
+    def test_puesto_10_no_puede_acceder_al_modulo_de_llaves(self):
         oficina = Oficina.objects.create(
             nombre='Oficina sin entrega', edificio=self.edificio
         )
@@ -983,7 +1000,7 @@ class ControlAutomotorTests(TestCase):
             oficina=oficina,
         )
 
-        scan = self.client.post(
+        escaneo = self.client.post(
             reverse('procesar_nfc'),
             data=json.dumps({'codigo_nfc': llave.codigo_nfc}),
             content_type='application/json',
@@ -1001,49 +1018,49 @@ class ControlAutomotorTests(TestCase):
             'llave': llave.codigo_nfc,
         })
 
-        self.assertEqual(scan.status_code, 403)
+        self.assertEqual(escaneo.status_code, 403)
         self.assertEqual(confirmacion.status_code, 403)
         self.assertEqual(busqueda.status_code, 403)
 
-    def test_free_destination_driver_can_leave_without_destination(self):
+    def test_chofer_con_destino_libre_puede_salir_sin_destino(self):
         chofer = Chofer.objects.create(
             nombre_completo='Chofer Destino Libre',
             destino_libre=True,
         )
         auto = Auto.objects.get(numero=1)
 
-        response = self.client.post(reverse('control_automotor'), {
+        respuesta = self.client.post(reverse('control_automotor'), {
             'accion': 'salida',
             'auto_id': auto.id,
             'chofer': chofer.id,
             'destino': '',
         })
 
-        self.assertRedirects(response, reverse('control_automotor'))
+        self.assertRedirects(respuesta, reverse('control_automotor'))
         registro = RegistroAutomotor.objects.get(auto=auto)
         self.assertEqual(registro.chofer_salida, chofer)
         self.assertEqual(registro.destino, '')
-        self.assertEqual(registro.agente_entrega, self.user)
+        self.assertEqual(registro.agente_entrega, self.usuario)
 
-    def test_destination_is_required_for_regular_driver(self):
+    def test_destino_es_obligatorio_para_chofer_sin_destino_libre(self):
         chofer = Chofer.objects.create(
             nombre_completo='Chofer Con Destino',
             destino_libre=False,
         )
         auto = Auto.objects.get(numero=1)
 
-        response = self.client.post(reverse('control_automotor'), {
+        respuesta = self.client.post(reverse('control_automotor'), {
             'accion': 'salida',
             'auto_id': auto.id,
             'chofer': chofer.id,
             'destino': '',
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(RegistroAutomotor.objects.exists())
-        self.assertContains(response, 'El destino es obligatorio para este chofer.')
+        self.assertContains(respuesta, 'El destino es obligatorio para este chofer.')
 
-    def test_return_records_driver_and_missing_key_while_auto_becomes_available(self):
+    def test_devolucion_registra_llave_faltante_y_libera_el_auto(self):
         chofer = Chofer.objects.create(
             nombre_completo='Chofer Principal',
             destino_libre=True,
@@ -1052,28 +1069,29 @@ class ControlAutomotorTests(TestCase):
         salida = RegistroAutomotor.objects.create(
             auto=auto,
             chofer_salida=chofer,
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
         )
 
-        response = self.client.post(reverse('control_automotor'), {
+        respuesta = self.client.post(reverse('control_automotor'), {
             'accion': 'devolucion',
             'auto_id': auto.id,
             'chofer': chofer.id,
             'llave_devuelta': 'False',
         })
 
-        self.assertRedirects(response, reverse('control_automotor'))
+        self.assertRedirects(respuesta, reverse('control_automotor'))
         salida.refresh_from_db()
         self.assertEqual(salida.chofer_devolucion, chofer)
         self.assertFalse(salida.llave_devuelta)
-        self.assertEqual(salida.agente_recibe, self.user)
+        self.assertEqual(salida.agente_recibe, self.usuario)
         self.assertIsNotNone(salida.fecha_devolucion)
-        response = self.client.get(reverse('control_automotor'))
-        self.assertContains(response, 'Disponible')
-        self.assertContains(response, 'La última devolución no incluyó la llave.')
-        self.assertContains(response, 'No')
 
-    def test_return_requires_an_explicit_key_delivery_answer(self):
+        pantalla = self.client.get(reverse('control_automotor'))
+        self.assertContains(pantalla, 'Disponible')
+        self.assertContains(pantalla, 'La última devolución no incluyó la llave.')
+        self.assertContains(pantalla, 'No')
+
+    def test_devolucion_exige_respuesta_explicita_sobre_la_llave(self):
         chofer = Chofer.objects.create(
             nombre_completo='Chofer de prueba',
             destino_libre=True,
@@ -1082,21 +1100,21 @@ class ControlAutomotorTests(TestCase):
         registro = RegistroAutomotor.objects.create(
             auto=auto,
             chofer_salida=chofer,
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
         )
 
-        response = self.client.post(reverse('control_automotor'), {
+        respuesta = self.client.post(reverse('control_automotor'), {
             'accion': 'devolucion',
             'auto_id': auto.id,
             'chofer': chofer.id,
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         registro.refresh_from_db()
         self.assertIsNone(registro.fecha_devolucion)
-        self.assertIn('llave_devuelta', response.context['form_devolucion'].errors)
+        self.assertIn('llave_devuelta', respuesta.context['form_devolucion'].errors)
 
-    def test_admin_cannot_manage_vehicles_from_control_page(self):
+    def test_admin_no_puede_administrar_autos_desde_control_automotor(self):
         admin = Usuario.objects.create_user(
             dni='automotor-admin',
             first_name='Administrativa',
@@ -1109,10 +1127,10 @@ class ControlAutomotorTests(TestCase):
         auto = Auto.objects.get(numero=1)
         auto_archivado = Auto.objects.create(numero=20, activo=False)
 
-        response = self.client.get(reverse('control_automotor'))
-        self.assertNotContains(response, 'Administrar autos')
-        self.assertNotContains(response, 'Choferes habilitados')
-        self.assertNotContains(response, 'data-editar-auto')
+        pantalla = self.client.get(reverse('control_automotor'))
+        self.assertNotContains(pantalla, 'Administrar autos')
+        self.assertNotContains(pantalla, 'Choferes habilitados')
+        self.assertNotContains(pantalla, 'data-editar-auto')
 
         acciones = (
             {
@@ -1134,19 +1152,15 @@ class ControlAutomotorTests(TestCase):
         for datos in acciones:
             with self.subTest(accion=datos['accion']):
                 self.assertEqual(
-                    self.client.post(
-                        reverse('control_automotor'), datos
-                    ).status_code,
+                    self.client.post(reverse('control_automotor'), datos).status_code,
                     403,
                 )
 
         self.assertFalse(Auto.objects.filter(numero=5).exists())
         self.assertTrue(Auto.objects.filter(pk=auto.id, activo=True).exists())
-        self.assertTrue(
-            Auto.objects.filter(pk=auto_archivado.id, activo=False).exists()
-        )
+        self.assertTrue(Auto.objects.filter(pk=auto_archivado.id, activo=False).exists())
 
-    def test_admin_can_create_free_destination_driver_but_cannot_dispatch_auto(self):
+    def test_admin_puede_crear_chofer_destino_libre_pero_no_despachar_auto(self):
         admin = Usuario.objects.create_user(
             dni='automotor-driver-admin',
             first_name='Administrativa',
@@ -1160,7 +1174,7 @@ class ControlAutomotorTests(TestCase):
         )
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('configuracion_sistema'), {
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_autorizado': '',
             'nombre_completo': 'Chofer Autorizado',
             'tipo': 'PERSONAL',
@@ -1171,22 +1185,23 @@ class ControlAutomotorTests(TestCase):
             'destino_libre': 'on',
         })
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         autorizado = Autorizado.objects.get(nombre_completo='Chofer Autorizado')
         self.assertTrue(autorizado.es_chofer)
         self.assertTrue(autorizado.destino_libre)
+
         chofer = Chofer.objects.get(autorizado=autorizado)
         auto = Auto.objects.get(numero=1)
-        response = self.client.post(reverse('control_automotor'), {
+        respuesta = self.client.post(reverse('control_automotor'), {
             'accion': 'salida',
             'auto_id': auto.id,
             'chofer': chofer.id,
             'destino': '',
         })
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(respuesta.status_code, 403)
         self.assertFalse(RegistroAutomotor.objects.filter(auto=auto).exists())
 
-    def test_admin_can_view_status_but_cannot_operate_modules(self):
+    def test_admin_solo_puede_consultar_modulos_sin_operarlos(self):
         admin = Usuario.objects.create_user(
             dni='automotor-view-only-admin',
             first_name='Admin',
@@ -1205,35 +1220,35 @@ class ControlAutomotorTests(TestCase):
         )
         self.client.force_login(admin)
 
-        dashboard = self.client.get(reverse('dashboard'))
-        self.assertEqual(dashboard.status_code, 200)
-        self.assertContains(dashboard, llave.codigo_nfc)
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertEqual(tablero.status_code, 200)
+        self.assertContains(tablero, llave.codigo_nfc)
         self.assertContains(
-            dashboard,
+            tablero,
             'El personal administrativo no puede entregar ni recibir llaves.',
         )
-        self.assertNotContains(dashboard, 'input-nfc')
+        self.assertNotContains(tablero, 'input-nfc')
 
-        bicicletero = self.client.get(reverse('bicicletero'))
-        self.assertEqual(bicicletero.status_code, 200)
-        self.assertContains(bicicletero, 'Estado de los números')
+        pantalla_bicicletero = self.client.get(reverse('bicicletero'))
+        self.assertEqual(pantalla_bicicletero.status_code, 200)
+        self.assertContains(pantalla_bicicletero, 'Estado de los números')
         self.assertContains(
-            bicicletero,
+            pantalla_bicicletero,
             'El personal administrativo no puede asignar ni liberar espacios.',
         )
-        self.assertNotContains(bicicletero, 'data-asignar-espacio')
+        self.assertNotContains(pantalla_bicicletero, 'data-asignar-espacio')
 
-        automotor = self.client.get(reverse('control_automotor'))
-        self.assertEqual(automotor.status_code, 200)
-        self.assertContains(automotor, 'Estado de los autos')
+        pantalla_automotor = self.client.get(reverse('control_automotor'))
+        self.assertEqual(pantalla_automotor.status_code, 200)
+        self.assertContains(pantalla_automotor, 'Estado de los autos')
         self.assertContains(
-            automotor,
+            pantalla_automotor,
             'El personal administrativo no puede registrar salidas ni devoluciones.',
         )
-        self.assertNotContains(automotor, 'Administrar autos')
-        self.assertNotContains(automotor, 'Choferes habilitados')
-        self.assertNotContains(automotor, 'Registrar salida')
-        self.assertNotContains(automotor, 'Registrar devolución')
+        self.assertNotContains(pantalla_automotor, 'Administrar autos')
+        self.assertNotContains(pantalla_automotor, 'Choferes habilitados')
+        self.assertNotContains(pantalla_automotor, 'Registrar salida')
+        self.assertNotContains(pantalla_automotor, 'Registrar devolución')
 
         self.assertEqual(
             self.client.post(reverse('bicicletero'), {
@@ -1264,11 +1279,11 @@ class ControlAutomotorTests(TestCase):
             403,
         )
 
-        body = json.dumps({'codigo_nfc': llave.codigo_nfc})
+        cuerpo = json.dumps({'codigo_nfc': llave.codigo_nfc})
         self.assertEqual(
             self.client.post(
                 reverse('procesar_nfc'),
-                data=body,
+                data=cuerpo,
                 content_type='application/json',
             ).status_code,
             403,
@@ -1295,7 +1310,7 @@ class ControlAutomotorTests(TestCase):
         self.assertFalse(RegistroAutomotor.objects.exists())
         self.assertFalse(RegistroMovimiento.objects.exists())
 
-    def test_key_history_shows_required_fields_and_preserves_post_records(self):
+    def test_historial_llaves_muestra_campos_y_exporta_pdf_y_excel(self):
         oficina = Oficina.objects.create(
             nombre='Oficina Puesto', edificio=self.edificio
         )
@@ -1304,9 +1319,10 @@ class ControlAutomotorTests(TestCase):
             edificio=self.edificio,
             modulo_llaves=True,
         )
-        session = self.client.session
-        session['puesto_id'] = puesto_llaves.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto_llaves.id
+        sesion.save()
+
         llave = Llave.objects.create(codigo_nfc='NFC-PUESTO', oficina=oficina)
         autorizado = Autorizado.objects.create(
             nombre_completo='Autorizado Puesto',
@@ -1314,42 +1330,45 @@ class ControlAutomotorTests(TestCase):
             oficina=oficina,
             legajo='P-001',
         )
-        payload = {
+        datos_peticion = {
             'codigo_nfc': llave.codigo_nfc,
             'autorizado_id': autorizado.id,
         }
 
         retiro = self.client.post(
             reverse('confirmar_retiro'),
-            data=json.dumps(payload),
+            data=json.dumps(datos_peticion),
             content_type='application/json',
         )
         devolucion = self.client.post(
             reverse('confirmar_retiro'),
-            data=json.dumps(payload),
+            data=json.dumps(datos_peticion),
             content_type='application/json',
         )
 
         self.assertEqual(retiro.json()['status'], 'success')
         self.assertEqual(devolucion.json()['status'], 'success')
+
         movimiento = RegistroMovimiento.objects.get(llave=llave)
         self.assertEqual(movimiento.puesto_entrega, puesto_llaves)
         self.assertEqual(movimiento.puesto_recibe, puesto_llaves)
-        historial = self.client.get(reverse('historial'))
-        self.assertContains(historial, 'NFC-PUESTO')
-        self.assertContains(historial, 'Oficina Puesto')
-        self.assertContains(historial, self.edificio.nombre)
-        self.assertContains(historial, 'Autorizado Puesto')
-        self.assertContains(historial, 'Maestranza')
-        self.assertContains(historial, 'P-001')
-        self.assertNotContains(historial, 'Puesto de retiro')
-        encabezados = historial.content.decode().split('<thead>', 1)[1].split(
+
+        pantalla_historial = self.client.get(reverse('historial'))
+        self.assertContains(pantalla_historial, 'NFC-PUESTO')
+        self.assertContains(pantalla_historial, 'Oficina Puesto')
+        self.assertContains(pantalla_historial, self.edificio.nombre)
+        self.assertContains(pantalla_historial, 'Autorizado Puesto')
+        self.assertContains(pantalla_historial, 'Maestranza')
+        self.assertContains(pantalla_historial, 'P-001')
+        self.assertNotContains(pantalla_historial, 'Puesto de retiro')
+        encabezados = pantalla_historial.content.decode().split('<thead>', 1)[1].split(
             '</thead>', 1
         )[0]
         self.assertEqual(
             encabezados.index('<th>Fecha y hora de retiro</th>'),
             encabezados.index('<th>'),
         )
+
         historial_filtrado = self.client.get(reverse('historial'), {
             'edificio': self.edificio.nombre,
             'retiro': 'P-001',
@@ -1366,15 +1385,16 @@ class ControlAutomotorTests(TestCase):
             is_staff=True,
         )
         self.client.force_login(admin)
+
         pdf = self.client.get(reverse('exportar_pdf'))
         excel = self.client.get(reverse('exportar_excel'))
-        rows = list(
+        filas = list(
             load_workbook(BytesIO(excel.content), read_only=True).active.values
         )
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
         self.assertEqual(
-            list(rows[0]),
+            list(filas[0]),
             [
                 'Fecha y hora de retiro',
                 'Código de llave',
@@ -1389,15 +1409,15 @@ class ControlAutomotorTests(TestCase):
                 'Agente que recibió',
             ],
         )
-        self.assertEqual(rows[1][1], 'NFC-PUESTO')
-        self.assertEqual(rows[1][2], 'Oficina Puesto')
-        self.assertEqual(rows[1][3], self.edificio.nombre)
-        self.assertEqual(rows[1][4], 'Autorizado Puesto (Maestranza)')
-        self.assertEqual(rows[1][5], 'P-001')
-        self.assertEqual(rows[1][8], 'Autorizado Puesto (Maestranza)')
-        self.assertEqual(rows[1][9], 'P-001')
+        self.assertEqual(filas[1][1], 'NFC-PUESTO')
+        self.assertEqual(filas[1][2], 'Oficina Puesto')
+        self.assertEqual(filas[1][3], self.edificio.nombre)
+        self.assertEqual(filas[1][4], 'Autorizado Puesto (Maestranza)')
+        self.assertEqual(filas[1][5], 'P-001')
+        self.assertEqual(filas[1][8], 'Autorizado Puesto (Maestranza)')
+        self.assertEqual(filas[1][9], 'P-001')
 
-    def test_hierarchical_managers_can_access_automotor_globally(self):
+    def test_jefaturas_tienen_vista_global_automotor_y_operan_con_puesto(self):
         cargos = [
             ('SUBDIRECTOR', '', ''),
             ('JEFE_DEPARTAMENTO', 'SEGURIDAD', ''),
@@ -1414,38 +1434,39 @@ class ControlAutomotorTests(TestCase):
                 division=division,
             )
             self.client.force_login(usuario)
-            session = self.client.session
-            session.pop('puesto_id', None)
-            session.save()
-            response = self.client.get(reverse('control_automotor'))
+            sesion = self.client.session
+            sesion.pop('puesto_id', None)
+            sesion.save()
 
-            self.assertEqual(response.status_code, 200)
-            self.assertContains(response, 'Vista Global')
-            self.assertContains(response, 'Vista de consulta. Para operar')
-            self.assertNotContains(response, 'Registrar salida')
-            self.assertNotContains(response, 'Registrar devolución')
-            dashboard = self.client.get(reverse('dashboard'))
-            self.assertEqual(dashboard.status_code, 200)
-            self.assertNotContains(dashboard, 'input-nfc')
-            bicicletero = self.client.get(reverse('bicicletero'))
-            self.assertEqual(bicicletero.status_code, 200)
-            self.assertNotContains(bicicletero, 'data-asignar-espacio')
+            respuesta = self.client.get(reverse('control_automotor'))
+            self.assertEqual(respuesta.status_code, 200)
+            self.assertContains(respuesta, 'Vista Global')
+            self.assertContains(respuesta, 'Vista de consulta. Para operar')
+            self.assertNotContains(respuesta, 'Registrar salida')
+            self.assertNotContains(respuesta, 'Registrar devolución')
+
+            tablero = self.client.get(reverse('dashboard'))
+            self.assertEqual(tablero.status_code, 200)
+            self.assertNotContains(tablero, 'input-nfc')
+
+            pantalla_bicicletero = self.client.get(reverse('bicicletero'))
+            self.assertEqual(pantalla_bicicletero.status_code, 200)
+            self.assertNotContains(pantalla_bicicletero, 'data-asignar-espacio')
             self.assertEqual(
-                self.client.post(reverse('bicicletero'), {
-                    'accion': 'entregar',
-                }).status_code,
+                self.client.post(reverse('bicicletero'), {'accion': 'entregar'}).status_code,
                 403,
             )
             self.assertEqual(
                 self.client.get(reverse('historial_automotor')).status_code, 200
             )
-            self.assertNotContains(response, 'Cargar chofer')
-            self.assertNotContains(response, 'Configuración')
-            response = self.client.post(reverse('control_automotor'), {
+            self.assertNotContains(respuesta, 'Cargar chofer')
+            self.assertNotContains(respuesta, 'Configuración')
+
+            intento_sin_puesto = self.client.post(reverse('control_automotor'), {
                 'accion': 'salida',
                 'auto_id': Auto.objects.get(numero=1).id,
             })
-            self.assertEqual(response.status_code, 403)
+            self.assertEqual(intento_sin_puesto.status_code, 403)
 
             puesto_operativo = PuestoSeguridad.objects.create(
                 nombre=f'Puesto jerarquico {indice}',
@@ -1472,6 +1493,7 @@ class ControlAutomotorTests(TestCase):
                 auto=auto, fecha_devolucion__isnull=True
             )
             self.assertEqual(registro.puesto_entrega, puesto_operativo)
+
             devolucion = self.client.post(reverse('control_automotor'), {
                 'accion': 'devolucion',
                 'auto_id': auto.id,
@@ -1482,23 +1504,23 @@ class ControlAutomotorTests(TestCase):
             registro.refresh_from_db()
             self.assertEqual(registro.puesto_recibe, puesto_operativo)
 
-    def test_other_posts_cannot_access_automotor_unless_hierarchical_manager(self):
+    def test_otros_puestos_sin_automotor_no_pueden_acceder(self):
         otro_puesto = PuestoSeguridad.objects.create(
             nombre='Puesto 9', edificio=self.edificio
         )
-        session = self.client.session
-        session['puesto_id'] = otro_puesto.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = otro_puesto.id
+        sesion.save()
 
-        response = self.client.get(reverse('control_automotor'))
+        respuesta = self.client.get(reverse('control_automotor'))
 
-        self.assertRedirects(response, reverse('dashboard'))
+        self.assertRedirects(respuesta, reverse('dashboard'))
         self.assertRedirects(
             self.client.get(reverse('historial_automotor')),
             reverse('dashboard'),
         )
 
-    def test_automotor_movements_are_only_shown_in_history(self):
+    def test_movimientos_automotor_se_muestran_en_historial(self):
         autorizado = Autorizado.objects.create(
             nombre_completo='Chofer de historial',
             tipo='MAESTRANZA',
@@ -1513,7 +1535,7 @@ class ControlAutomotorTests(TestCase):
             auto=Auto.objects.get(numero=1),
             chofer_salida=chofer,
             destino='Archivo Central',
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
             puesto_entrega=self.puesto,
         )
         RegistroAutomotor.objects.filter(pk=registro.pk).update(
@@ -1522,19 +1544,19 @@ class ControlAutomotorTests(TestCase):
             )
         )
 
-        control = self.client.get(reverse('control_automotor'))
-        historial = self.client.get(reverse('historial_automotor'))
+        pantalla_control = self.client.get(reverse('control_automotor'))
+        pantalla_historial = self.client.get(reverse('historial_automotor'))
 
-        self.assertNotContains(control, 'Últimos movimientos')
-        self.assertNotContains(control, 'Archivo Central')
-        self.assertContains(control, reverse('historial_automotor'))
-        self.assertContains(historial, 'Archivo Central')
-        self.assertContains(historial, 'Chofer de historial')
-        self.assertContains(historial, 'Legajo: CH-001')
-        self.assertContains(historial, '15/01/2025 09:00')
-        self.assertNotContains(historial, 'Puesto de salida')
-        self.assertNotContains(historial, 'Puesto de devolución')
-        encabezados = historial.content.decode().split('<thead>', 1)[1].split(
+        self.assertNotContains(pantalla_control, 'Últimos movimientos')
+        self.assertNotContains(pantalla_control, 'Archivo Central')
+        self.assertContains(pantalla_control, reverse('historial_automotor'))
+        self.assertContains(pantalla_historial, 'Archivo Central')
+        self.assertContains(pantalla_historial, 'Chofer de historial')
+        self.assertContains(pantalla_historial, 'Legajo: CH-001')
+        self.assertContains(pantalla_historial, '15/01/2025 09:00')
+        self.assertNotContains(pantalla_historial, 'Puesto de salida')
+        self.assertNotContains(pantalla_historial, 'Puesto de devolución')
+        encabezados = pantalla_historial.content.decode().split('<thead>', 1)[1].split(
             '</thead>', 1
         )[0]
         self.assertEqual(
@@ -1542,7 +1564,7 @@ class ControlAutomotorTests(TestCase):
             encabezados.index('<th>'),
         )
 
-    def test_admin_can_download_filtered_automotor_history_as_pdf_and_excel(self):
+    def test_admin_puede_exportar_historial_automotor_filtrado_a_pdf_y_excel(self):
         admin = Usuario.objects.create_user(
             dni='automotor-export-admin',
             first_name='Admin',
@@ -1580,7 +1602,7 @@ class ControlAutomotorTests(TestCase):
         )
         self.client.force_login(admin)
 
-        historial = self.client.get(reverse('historial_automotor'), {'auto': '1'})
+        pantalla_historial = self.client.get(reverse('historial_automotor'), {'auto': '1'})
         pdf = self.client.get(
             reverse('exportar_historial_automotor_pdf'), {'auto': '1'}
         )
@@ -1588,23 +1610,23 @@ class ControlAutomotorTests(TestCase):
             reverse('exportar_historial_automotor_excel'), {'auto': '1'}
         )
 
-        self.assertContains(historial, 'Exportar PDF')
+        self.assertContains(pantalla_historial, 'Exportar PDF')
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
         self.assertEqual(
             excel['Content-Type'],
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        sheet = load_workbook(BytesIO(excel.content), read_only=True).active
-        rows = list(sheet.values)
-        self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0][0], 'Fecha salida')
-        self.assertEqual(rows[0][4], 'Legajo chofer salida')
-        self.assertEqual(rows[1][4], 'CH-EXPORT')
-        self.assertEqual(rows[1][0], '15/01/2025 09:00')
-        self.assertNotIn('Puesto salida', rows[0])
-        self.assertNotIn('Puesto devolución', rows[0])
-        self.assertEqual(rows[1][5], 'Destino incluido')
+        hoja = load_workbook(BytesIO(excel.content), read_only=True).active
+        filas = list(hoja.values)
+        self.assertEqual(len(filas), 2)
+        self.assertEqual(filas[0][0], 'Fecha salida')
+        self.assertEqual(filas[0][4], 'Legajo chofer salida')
+        self.assertEqual(filas[1][4], 'CH-EXPORT')
+        self.assertEqual(filas[1][0], '15/01/2025 09:00')
+        self.assertNotIn('Puesto salida', filas[0])
+        self.assertNotIn('Puesto devolución', filas[0])
+        self.assertEqual(filas[1][5], 'Destino incluido')
 
 
 class ConfiguracionPersonalTests(TestCase):
@@ -1623,26 +1645,26 @@ class ConfiguracionPersonalTests(TestCase):
         )
         self.client.force_login(self.admin)
 
-    def test_personnel_modal_hides_dni_and_legajo_until_type_is_selected(self):
-        response = self.client.get(reverse('configuracion_sistema'))
+    def test_modal_autorizado_oculta_dni_y_legajo_hasta_elegir_tipo(self):
+        respuesta = self.client.get(reverse('configuracion_sistema'))
 
-        self.assertContains(response, 'id="campo-auth-dni" hidden')
-        self.assertContains(response, 'id="campo-auth-legajo" hidden')
+        self.assertContains(respuesta, 'id="campo-auth-dni" hidden')
+        self.assertContains(respuesta, 'id="campo-auth-legajo" hidden')
 
-    def test_new_post_starts_without_modules_and_can_be_configured(self):
-        response = self.client.post(reverse('configuracion_sistema'), {
+    def test_nuevo_puesto_inicia_sin_modulos_y_puede_configurarse(self):
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_puesto': '',
             'nombre': 'Puesto Sin Módulos',
             'edificio': self.edificio.id,
         })
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         puesto = PuestoSeguridad.objects.get(nombre='Puesto Sin Módulos')
         self.assertFalse(puesto.modulo_llaves)
         self.assertFalse(puesto.modulo_bicicletero)
         self.assertFalse(puesto.modulo_automotor)
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('editar_puesto', args=[puesto.id]),
             {
                 'nombre': puesto.nombre,
@@ -1652,17 +1674,15 @@ class ConfiguracionPersonalTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         puesto.refresh_from_db()
         self.assertFalse(puesto.modulo_llaves)
         self.assertTrue(puesto.modulo_bicicletero)
         self.assertTrue(puesto.modulo_automotor)
 
-    def test_admin_can_edit_auto_from_configuration(self):
+    def test_admin_puede_editar_auto_desde_configuracion(self):
         ultimo_numero = (
-            Auto.objects.order_by('-numero').values_list(
-                'numero', flat=True
-            ).first()
+            Auto.objects.order_by('-numero').values_list('numero', flat=True).first()
             or 0
         )
         auto = Auto.objects.create(
@@ -1672,15 +1692,15 @@ class ConfiguracionPersonalTests(TestCase):
             patente='AB123CD',
         )
 
-        response = self.client.get(reverse('configuracion_sistema'))
+        respuesta = self.client.get(reverse('configuracion_sistema'))
 
-        self.assertContains(response, 'Fiat Cronos')
+        self.assertContains(respuesta, 'Fiat Cronos')
         self.assertContains(
-            response,
+            respuesta,
             reverse('editar_auto_configuracion', args=[auto.id]),
         )
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('editar_auto_configuracion', args=[auto.id]),
             {
                 'marca': 'Toyota',
@@ -1689,53 +1709,49 @@ class ConfiguracionPersonalTests(TestCase):
             },
         )
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         auto.refresh_from_db()
         self.assertEqual(auto.marca, 'Toyota')
         self.assertEqual(auto.modelo, 'Corolla')
         self.assertEqual(auto.patente, 'AC456EF')
 
-    def test_admin_can_create_auto_from_configuration_only(self):
+    def test_admin_puede_crear_auto_solo_desde_configuracion(self):
         ultimo_numero = (
-            Auto.objects.order_by('-numero').values_list(
-                'numero', flat=True
-            ).first()
+            Auto.objects.order_by('-numero').values_list('numero', flat=True).first()
             or 0
         )
-        response = self.client.get(reverse('configuracion_sistema'))
-        self.assertContains(response, 'Agregar auto')
+        respuesta = self.client.get(reverse('configuracion_sistema'))
+        self.assertContains(respuesta, 'Agregar auto')
 
-        control = self.client.get(reverse('control_automotor'))
-        self.assertNotContains(control, 'Administrar autos')
+        pantalla_control = self.client.get(reverse('control_automotor'))
+        self.assertNotContains(pantalla_control, 'Administrar autos')
 
-        response = self.client.post(reverse('configuracion_sistema'), {
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_auto': '1',
             'marca': 'Fiat',
             'modelo': 'Cronos',
             'patente': 'AB123CD',
         })
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         auto = Auto.objects.get(numero=ultimo_numero + 1)
         self.assertEqual(auto.nombre_visible, 'Fiat Cronos')
         self.assertEqual(auto.patente, 'AB123CD')
 
-    def test_auto_removal_from_configuration_preserves_history(self):
+    def test_baja_de_auto_conserva_historial_y_bloquea_si_esta_en_uso(self):
         def crear_auto(marca):
             numero = (
-                Auto.objects.order_by('-numero').values_list(
-                    'numero', flat=True
-                ).first()
+                Auto.objects.order_by('-numero').values_list('numero', flat=True).first()
                 or 0
             ) + 1
             return Auto.objects.create(numero=numero, marca=marca)
 
         auto_sin_historial = crear_auto('Temporal')
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('configuracion_sistema'),
             {'eliminar_auto': auto_sin_historial.id},
         )
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         self.assertFalse(Auto.objects.filter(pk=auto_sin_historial.pk).exists())
 
         auto_con_historial = crear_auto('Histórico')
@@ -1745,11 +1761,11 @@ class ConfiguracionPersonalTests(TestCase):
             chofer_salida=chofer,
             fecha_devolucion=timezone.now(),
         )
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('configuracion_sistema'),
             {'eliminar_auto': auto_con_historial.id},
         )
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         auto_con_historial.refresh_from_db()
         self.assertFalse(auto_con_historial.activo)
         self.assertTrue(RegistroAutomotor.objects.filter(pk=registro.pk).exists())
@@ -1757,11 +1773,12 @@ class ConfiguracionPersonalTests(TestCase):
             self.client.get(reverse('configuracion_sistema')),
             'Autos archivados',
         )
-        response = self.client.post(
+
+        respuesta = self.client.post(
             reverse('configuracion_sistema'),
             {'restaurar_auto': auto_con_historial.id},
         )
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         auto_con_historial.refresh_from_db()
         self.assertTrue(auto_con_historial.activo)
 
@@ -1770,16 +1787,16 @@ class ConfiguracionPersonalTests(TestCase):
             auto=auto_en_uso,
             chofer_salida=chofer,
         )
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('configuracion_sistema'),
             {'eliminar_auto': auto_en_uso.id},
         )
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         auto_en_uso.refresh_from_db()
         self.assertTrue(auto_en_uso.activo)
 
-    def test_driver_creation_appears_in_configuration_list(self):
-        response = self.client.post(reverse('configuracion_sistema'), {
+    def test_alta_de_chofer_aparece_en_listado_de_configuracion(self):
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_autorizado': '',
             'nombre_completo': 'Chofer Configuracion',
             'tipo': 'PERSONAL',
@@ -1790,16 +1807,16 @@ class ConfiguracionPersonalTests(TestCase):
             'destino_libre': '',
         })
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
-        response = self.client.get(reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
+        respuesta = self.client.get(reverse('configuracion_sistema'))
 
-        self.assertContains(response, 'Chofer Configuracion')
-        self.assertContains(response, 'Legajo: CF-001')
-        self.assertContains(response, 'Oficina Configuracion')
-        self.assertContains(response, '1 persona ·')
-        self.assertEqual(len(response.context['conductores']), 1)
+        self.assertContains(respuesta, 'Chofer Configuracion')
+        self.assertContains(respuesta, 'Legajo: CF-001')
+        self.assertContains(respuesta, 'Oficina Configuracion')
+        self.assertContains(respuesta, '1 persona ·')
+        self.assertEqual(len(respuesta.context['conductores']), 1)
 
-    def test_invalid_authorized_form_reopens_modal_with_errors(self):
+    def test_formulario_autorizado_invalido_reabre_modal_con_errores(self):
         Autorizado.objects.create(
             nombre_completo='Personal Existente',
             tipo='PERSONAL',
@@ -1807,7 +1824,7 @@ class ConfiguracionPersonalTests(TestCase):
             legajo='CF-002',
         )
 
-        response = self.client.post(reverse('configuracion_sistema'), {
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_autorizado': '',
             'nombre_completo': 'Chofer Duplicado',
             'tipo': 'PERSONAL',
@@ -1818,16 +1835,16 @@ class ConfiguracionPersonalTests(TestCase):
             'destino_libre': '',
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertContains(
-            response, 'id="open-modal-marker" data-open-modal="modal-autorizado"'
+            respuesta, 'id="open-modal-marker" data-open-modal="modal-autorizado"'
         )
-        self.assertTrue(response.context['form_autorizado'].errors)
+        self.assertTrue(respuesta.context['form_autorizado'].errors)
         self.assertFalse(Autorizado.objects.filter(
             nombre_completo='Chofer Duplicado'
         ).exists())
 
-    def test_office_summary_shows_active_staff_without_expanding_card(self):
+    def test_resumen_oficina_muestra_personal_activo_sin_expandir_tarjeta(self):
         Autorizado.objects.create(
             nombre_completo='Personal Visible',
             tipo='PERSONAL',
@@ -1842,16 +1859,16 @@ class ConfiguracionPersonalTests(TestCase):
             activo=False,
         )
 
-        response = self.client.get(reverse('configuracion_sistema'))
+        respuesta = self.client.get(reverse('configuracion_sistema'))
 
-        self.assertContains(response, 'Personal Visible')
-        self.assertNotContains(response, 'Personal Archivado')
-        self.assertContains(response, 'aria-expanded="false"')
+        self.assertContains(respuesta, 'Personal Visible')
+        self.assertNotContains(respuesta, 'Personal Archivado')
+        self.assertContains(respuesta, 'aria-expanded="false"')
 
 
 class BicicleteroTests(TestCase):
     def setUp(self):
-        self.user = Usuario.objects.create_user(
+        self.usuario = Usuario.objects.create_user(
             dni='bicicletero-agent',
             first_name='Agente',
             last_name='Puesto',
@@ -1864,24 +1881,24 @@ class BicicleteroTests(TestCase):
             modulo_bicicletero=True,
             modulo_automotor=True,
         )
-        self.client.force_login(self.user)
+        self.client.force_login(self.usuario)
         self.seleccionar_puesto(self.puesto)
 
     def seleccionar_puesto(self, puesto):
-        session = self.client.session
-        session['puesto_id'] = puesto.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
 
-    def test_dashboard_shows_bicicletero_for_puesto_10(self):
-        response = self.client.get(reverse('dashboard'))
+    def test_tablero_muestra_bicicletero_para_puesto_10(self):
+        respuesta = self.client.get(reverse('dashboard'))
 
-        self.assertRedirects(response, reverse('control_automotor'))
-        response = self.client.get(reverse('control_automotor'))
-        self.assertContains(response, reverse('bicicletero'))
-        self.assertContains(response, 'Bicicletero')
-        self.assertNotContains(response, 'Tablero de llaves')
+        self.assertRedirects(respuesta, reverse('control_automotor'))
+        pantalla_control = self.client.get(reverse('control_automotor'))
+        self.assertContains(pantalla_control, reverse('bicicletero'))
+        self.assertContains(pantalla_control, 'Bicicletero')
+        self.assertNotContains(pantalla_control, 'Tablero de llaves')
 
-    def test_historial_sidebar_links_to_bicicletero_returns(self):
+    def test_menu_historial_enlaza_a_bicicletero_y_llaves(self):
         puesto_llaves = PuestoSeguridad.objects.create(
             nombre='Puesto Llaves',
             edificio=self.edificio,
@@ -1889,19 +1906,19 @@ class BicicleteroTests(TestCase):
             modulo_bicicletero=True,
         )
         self.seleccionar_puesto(puesto_llaves)
-        response = self.client.get(reverse('historial'))
+        respuesta = self.client.get(reverse('historial'))
 
-        self.assertContains(response, reverse('historial_bicicletero'))
-        self.assertContains(response, 'Retiro y entrega de llaves')
+        self.assertContains(respuesta, reverse('historial_bicicletero'))
+        self.assertContains(respuesta, 'Retiro y entrega de llaves')
 
-    def test_available_numbers_are_simple_assignment_buttons(self):
-        response = self.client.get(reverse('bicicletero'))
+    def test_espacios_libres_tienen_boton_de_asignacion(self):
+        respuesta = self.client.get(reverse('bicicletero'))
 
-        self.assertContains(response, 'data-asignar-espacio="1"')
-        self.assertContains(response, 'boton-espacio espacio-disponible')
+        self.assertContains(respuesta, 'data-asignar-espacio="1"')
+        self.assertContains(respuesta, 'boton-espacio espacio-disponible')
 
-    def test_delivery_and_return_are_recorded(self):
-        response = self.client.post(reverse('bicicletero'), {
+    def test_entrega_y_devolucion_quedan_registradas(self):
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'entregar',
             'numero': '1',
             'nombre': 'Ana',
@@ -1911,41 +1928,43 @@ class BicicleteroTests(TestCase):
             'sector': 'Sistemas',
         })
 
-        self.assertRedirects(response, reverse('bicicletero'))
+        self.assertRedirects(respuesta, reverse('bicicletero'))
         registro = RegistroBicicletero.objects.get(numero=1)
         self.assertEqual(registro.nombre_entrega, 'Ana')
-        self.assertEqual(registro.agente_entrega, self.user)
+        self.assertEqual(registro.agente_entrega, self.usuario)
         self.assertIsNone(registro.fecha_devolucion)
 
-        response = self.client.get(reverse('bicicletero'))
-        self.assertContains(response, 'Espacio 1')
-        self.assertContains(response, 'Confirmar devolución')
-        self.assertContains(response, 'btn-primario btn-pequeno btn-devolver')
-        self.assertContains(response, 'modal-confirmar-devolucion')
-        self.assertNotContains(response, 'window.confirm')
-        self.assertNotContains(response, 'Ana')
-        self.assertNotContains(response, '12345678')
+        pantalla = self.client.get(reverse('bicicletero'))
+        self.assertContains(pantalla, 'Espacio 1')
+        self.assertContains(pantalla, 'Confirmar devolución')
+        self.assertContains(pantalla, 'btn-primario btn-pequeno btn-devolver')
+        self.assertContains(pantalla, 'modal-confirmar-devolucion')
+        self.assertNotContains(pantalla, 'window.confirm')
+        self.assertNotContains(pantalla, 'Ana')
+        self.assertNotContains(pantalla, '12345678')
 
-        response = self.client.post(reverse('bicicletero'), {
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'devolver',
             'numero': '1',
         })
 
-        self.assertRedirects(response, reverse('bicicletero'))
-        response = self.client.get(reverse('bicicletero'))
-        self.assertNotContains(response, 'Devoluciones recientes')
-        response = self.client.get(reverse('historial_bicicletero'))
-        self.assertContains(response, 'Historial del Bicicletero')
-        self.assertContains(response, 'Sistemas')
+        self.assertRedirects(respuesta, reverse('bicicletero'))
+        self.assertNotContains(
+            self.client.get(reverse('bicicletero')), 'Devoluciones recientes'
+        )
+        pantalla_historial = self.client.get(reverse('historial_bicicletero'))
+        self.assertContains(pantalla_historial, 'Historial del Bicicletero')
+        self.assertContains(pantalla_historial, 'Sistemas')
+
         registro.refresh_from_db()
         self.assertEqual(registro.nombre_devolucion, 'Ana')
         self.assertEqual(registro.dni_devolucion, '12345678')
         self.assertTrue(registro.es_personal_devolucion)
         self.assertEqual(registro.sector_devolucion, 'Sistemas')
-        self.assertEqual(registro.agente_recibe, self.user)
+        self.assertEqual(registro.agente_recibe, self.usuario)
         self.assertIsNotNone(registro.fecha_devolucion)
 
-    def test_bicicletero_history_filters_by_number_and_user(self):
+    def test_historial_bicicletero_filtra_por_espacio_y_usuario(self):
         RegistroBicicletero.objects.create(
             numero=1,
             puesto_entrega=self.puesto,
@@ -1953,9 +1972,9 @@ class BicicleteroTests(TestCase):
             apellido_entrega='Pérez',
             dni_entrega='12345678',
             es_personal_entrega=False,
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
             fecha_devolucion=timezone.now(),
-            agente_recibe=self.user,
+            agente_recibe=self.usuario,
             puesto_recibe=self.puesto,
         )
         RegistroBicicletero.objects.create(
@@ -1965,26 +1984,26 @@ class BicicleteroTests(TestCase):
             apellido_entrega='Gómez',
             dni_entrega='87654321',
             es_personal_entrega=False,
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
             fecha_devolucion=timezone.now(),
-            agente_recibe=self.user,
+            agente_recibe=self.usuario,
             puesto_recibe=self.puesto,
         )
 
-        response = self.client.get(reverse('historial_bicicletero'), {
+        respuesta = self.client.get(reverse('historial_bicicletero'), {
             'numero': '1',
             'usuario': '12345678',
         })
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context['page_obj'].paginator.count, 1)
-        self.assertContains(response, 'Desde fecha de devolución')
-        self.assertContains(response, 'Aplicar filtros')
-        self.assertContains(response, 'Pérez')
-        self.assertNotContains(response, 'Gómez')
-        self.assertNotContains(response, 'Puesto de entrega')
-        self.assertNotContains(response, 'Puesto de devolución')
-        encabezados = response.content.decode().split('<thead>', 1)[1].split(
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context['page_obj'].paginator.count, 1)
+        self.assertContains(respuesta, 'Desde fecha de devolución')
+        self.assertContains(respuesta, 'Aplicar filtros')
+        self.assertContains(respuesta, 'Pérez')
+        self.assertNotContains(respuesta, 'Gómez')
+        self.assertNotContains(respuesta, 'Puesto de entrega')
+        self.assertNotContains(respuesta, 'Puesto de devolución')
+        encabezados = respuesta.content.decode().split('<thead>', 1)[1].split(
             '</thead>', 1
         )[0]
         self.assertEqual(
@@ -1994,7 +2013,7 @@ class BicicleteroTests(TestCase):
         self.assertIn('<th>Fecha y hora de devolución</th>', encabezados)
         self.assertIn('<th>Quién devolvió</th>', encabezados)
 
-    def test_admin_can_download_bicicletero_history_as_pdf_and_excel(self):
+    def test_admin_puede_exportar_historial_bicicletero_a_pdf_y_excel(self):
         admin = Usuario.objects.create_user(
             dni='bicicletero-export-admin',
             first_name='Admin',
@@ -2021,7 +2040,7 @@ class BicicleteroTests(TestCase):
         )
         self.client.force_login(admin)
 
-        historial = self.client.get(reverse('historial_bicicletero'), {
+        pantalla_historial = self.client.get(reverse('historial_bicicletero'), {
             'numero': '3',
         })
         pdf = self.client.get(
@@ -2031,19 +2050,19 @@ class BicicleteroTests(TestCase):
             reverse('exportar_historial_bicicletero_excel'), {'numero': '3'}
         )
 
-        self.assertContains(historial, 'Exportar PDF')
-        self.assertContains(historial, 'Exportar Excel')
+        self.assertContains(pantalla_historial, 'Exportar PDF')
+        self.assertContains(pantalla_historial, 'Exportar Excel')
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
         self.assertEqual(
             excel['Content-Type'],
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        sheet = load_workbook(BytesIO(excel.content), read_only=True).active
-        rows = list(sheet.values)
-        self.assertEqual(len(rows), 2)
+        hoja = load_workbook(BytesIO(excel.content), read_only=True).active
+        filas = list(hoja.values)
+        self.assertEqual(len(filas), 2)
         self.assertEqual(
-            list(rows[0]),
+            list(filas[0]),
             [
                 'Fecha y hora de entrega',
                 'Espacio',
@@ -2058,18 +2077,18 @@ class BicicleteroTests(TestCase):
                 'Agente que recibió',
             ],
         )
-        self.assertNotIn('Puesto entrega', rows[0])
-        self.assertNotIn('Puesto devolución', rows[0])
-        self.assertEqual(rows[1][1], 3)
-        self.assertEqual(rows[1][4], 'Sí — Sistemas')
+        self.assertNotIn('Puesto entrega', filas[0])
+        self.assertNotIn('Puesto devolución', filas[0])
+        self.assertEqual(filas[1][1], 3)
+        self.assertEqual(filas[1][4], 'Sí — Sistemas')
 
-    def test_non_admin_cannot_download_bicicletero_history(self):
-        response = self.client.get(reverse('exportar_historial_bicicletero_excel'))
+    def test_no_admin_no_puede_descargar_historial_bicicletero(self):
+        respuesta = self.client.get(reverse('exportar_historial_bicicletero_excel'))
 
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(respuesta.status_code, 302)
 
-    def test_staff_requires_sector_for_delivery(self):
-        response = self.client.post(reverse('bicicletero'), {
+    def test_personal_requiere_sector_al_entregar_espacio(self):
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'entregar',
             'numero': '1',
             'nombre': 'Luis',
@@ -2079,11 +2098,13 @@ class BicicleteroTests(TestCase):
             'sector': '',
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(RegistroBicicletero.objects.exists())
-        self.assertContains(response, 'Indique el sector para personal de la biblioteca.')
+        self.assertContains(
+            respuesta, 'Indique el sector para personal de la biblioteca.'
+        )
 
-    def test_return_reuses_delivery_user_data(self):
+    def test_devolucion_reutiliza_datos_de_quien_retiro(self):
         RegistroBicicletero.objects.create(
             numero=1,
             nombre_entrega='Luis',
@@ -2091,15 +2112,15 @@ class BicicleteroTests(TestCase):
             dni_entrega='22334455',
             es_personal_entrega=True,
             sector_entrega='Hemeroteca',
-            agente_entrega=self.user,
+            agente_entrega=self.usuario,
         )
 
-        response = self.client.post(reverse('bicicletero'), {
+        respuesta = self.client.post(reverse('bicicletero'), {
             'accion': 'devolver',
             'numero': '1',
         })
 
-        self.assertRedirects(response, reverse('bicicletero'))
+        self.assertRedirects(respuesta, reverse('bicicletero'))
         registro = RegistroBicicletero.objects.get(numero=1)
         self.assertEqual(registro.nombre_devolucion, 'Luis')
         self.assertEqual(registro.apellido_devolucion, 'Gómez')
@@ -2108,7 +2129,7 @@ class BicicleteroTests(TestCase):
         self.assertEqual(registro.sector_devolucion, 'Hemeroteca')
         self.assertIsNotNone(registro.fecha_devolucion)
 
-    def test_assigned_number_cannot_be_assigned_twice(self):
+    def test_espacio_asignado_no_puede_asignarse_dos_veces(self):
         datos_entrega = {
             'accion': 'entregar',
             'numero': '1',
@@ -2119,14 +2140,17 @@ class BicicleteroTests(TestCase):
             'sector': '',
         }
         self.client.post(reverse('bicicletero'), datos_entrega)
-        response = self.client.post(reverse('bicicletero'), datos_entrega)
+        respuesta = self.client.post(reverse('bicicletero'), datos_entrega)
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(RegistroBicicletero.objects.filter(
-            numero=1, fecha_devolucion__isnull=True
-        ).count(), 1)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            RegistroBicicletero.objects.filter(
+                numero=1, fecha_devolucion__isnull=True
+            ).count(),
+            1,
+        )
 
-    def test_agents_from_other_posts_can_access_bicicletero_and_history(self):
+    def test_agentes_de_otros_puestos_pueden_acceder_al_bicicletero(self):
         otro_puesto = PuestoSeguridad.objects.create(
             nombre='Puesto 9',
             edificio=self.edificio,
@@ -2135,28 +2159,28 @@ class BicicleteroTests(TestCase):
         )
         self.seleccionar_puesto(otro_puesto)
 
-        dashboard = self.client.get(reverse('dashboard'))
-        self.assertContains(dashboard, reverse('bicicletero'))
-        response = self.client.get(reverse('bicicletero'))
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertContains(tablero, reverse('bicicletero'))
+        self.assertEqual(self.client.get(reverse('bicicletero')).status_code, 200)
+        self.assertEqual(
+            self.client.get(reverse('historial_bicicletero')).status_code, 200
+        )
+        self.assertContains(
+            self.client.get(reverse('historial')), reverse('bicicletero')
+        )
 
-        self.assertEqual(response.status_code, 200)
-        response = self.client.get(reverse('historial_bicicletero'))
-        self.assertEqual(response.status_code, 200)
-        historial_llaves = self.client.get(reverse('historial'))
-        self.assertContains(historial_llaves, reverse('bicicletero'))
-
-    def test_agent_hierarchy_is_saved_with_derived_department(self):
+    def test_jerarquia_de_agente_se_guarda_con_departamento_derivado(self):
         admin = Usuario.objects.create_user(
             dni='hierarchy-admin',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='hierarchy-admin',
             es_admin=True,
             is_staff=True,
         )
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('registrar_usuario'), {
+        respuesta = self.client.post(reverse('registrar_usuario'), {
             'rol': 'AGENTE',
             'dni': 'hierarchy-agent',
             'first_name': 'Ana',
@@ -2167,24 +2191,24 @@ class BicicleteroTests(TestCase):
             'division': 'ESPECIALES_MANANA',
         })
 
-        self.assertRedirects(response, reverse('registrar_usuario'))
+        self.assertRedirects(respuesta, reverse('registrar_usuario'))
         agente = Usuario.objects.get(dni='hierarchy-agent')
         self.assertEqual(agente.nivel_jerarquico, 'JEFE_DIVISION')
         self.assertEqual(agente.departamento, 'TURNOS_ESPECIALES')
         self.assertEqual(agente.division, 'ESPECIALES_MANANA')
 
-    def test_agent_hierarchy_requires_a_division(self):
+    def test_jerarquia_de_agente_exige_division(self):
         admin = Usuario.objects.create_user(
             dni='hierarchy-admin-2',
             first_name='Admin',
-            last_name='User',
+            last_name='Sistema',
             password='hierarchy-admin-2',
             es_admin=True,
             is_staff=True,
         )
         self.client.force_login(admin)
 
-        response = self.client.post(reverse('registrar_usuario'), {
+        respuesta = self.client.post(reverse('registrar_usuario'), {
             'rol': 'AGENTE',
             'dni': 'hierarchy-agent-2',
             'first_name': 'Luis',
@@ -2195,11 +2219,13 @@ class BicicleteroTests(TestCase):
             'division': '',
         })
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(Usuario.objects.filter(dni='hierarchy-agent-2').exists())
-        self.assertContains(response, 'Seleccione la división o equipo al que pertenece.')
+        self.assertContains(
+            respuesta, 'Seleccione la división o equipo al que pertenece.'
+        )
 
-    def test_admin_can_access_bicicletero_from_dashboard(self):
+    def test_admin_puede_acceder_al_bicicletero_desde_el_tablero(self):
         admin = Usuario.objects.create_user(
             dni='bicicletero-admin',
             first_name='Admin',
@@ -2210,12 +2236,12 @@ class BicicleteroTests(TestCase):
         )
         self.client.force_login(admin)
 
-        dashboard = self.client.get(reverse('dashboard'))
-        self.assertContains(dashboard, reverse('bicicletero'))
-        response = self.client.get(reverse('bicicletero'))
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertContains(tablero, reverse('bicicletero'))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Vista Global (Admin)')
+        pantalla_bicicletero = self.client.get(reverse('bicicletero'))
+        self.assertEqual(pantalla_bicicletero.status_code, 200)
+        self.assertContains(pantalla_bicicletero, 'Vista Global (Admin)')
 
 
 class ReportesLlavesTests(TestCase):
@@ -2245,52 +2271,53 @@ class ReportesLlavesTests(TestCase):
             oficina=self.oficina,
         )
         self.client.force_login(self.agente)
-        session = self.client.session
-        session['puesto_id'] = self.puesto.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = self.puesto.id
+        sesion.save()
 
-    def test_agent_reports_only_in_use_keys_without_changing_key_state(self):
-        dashboard = self.client.get(reverse('dashboard'))
+    def test_agente_reporta_solo_llaves_en_uso_sin_cambiar_su_estado(self):
+        tablero = self.client.get(reverse('dashboard'))
 
-        self.assertContains(dashboard, 'aria-label="Reportar llave NFC-EN-USO"')
-        self.assertContains(dashboard, 'name="motivo"')
-        self.assertNotContains(dashboard, 'name="tipo"')
+        self.assertContains(tablero, 'aria-label="Reportar llave NFC-EN-USO"')
+        self.assertContains(tablero, 'name="motivo"')
+        self.assertNotContains(tablero, 'name="tipo"')
         self.assertNotContains(
-            dashboard, 'aria-label="Reportar llave NFC-DISPONIBLE"'
+            tablero, 'aria-label="Reportar llave NFC-DISPONIBLE"'
         )
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('reportar_llave', args=[self.llave_en_uso.id]),
             {'motivo': 'La llave se perdió durante el turno.'},
         )
 
-        self.assertRedirects(response, reverse('dashboard'))
+        self.assertRedirects(respuesta, reverse('dashboard'))
         reporte = ReporteLlave.objects.get(llave=self.llave_en_uso)
         self.assertEqual(reporte.motivo, 'La llave se perdió durante el turno.')
         self.assertEqual(reporte.reportante, self.agente)
         self.assertEqual(reporte.reportante_nombre, 'Agente Reportante')
         self.assertFalse(reporte.revisiones.exists())
-        dashboard = self.client.get(reverse('dashboard'))
-        self.assertContains(dashboard, 'badge-llave-reportada">Reportada')
+
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertContains(tablero, 'badge-llave-reportada">Reportada')
         self.assertNotContains(
-            dashboard, 'aria-label="Reportar llave NFC-EN-USO"'
+            tablero, 'aria-label="Reportar llave NFC-EN-USO"'
         )
         self.llave_en_uso.refresh_from_db()
         self.assertEqual(self.llave_en_uso.estado, 'En Uso')
 
-        response = self.client.get(reverse('reportes_llaves'))
-        self.assertEqual(response.status_code, 403)
-        response = self.client.get(reverse('historial_reportes_llaves'))
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.client.get(reverse('reportes_llaves')).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse('historial_reportes_llaves')).status_code, 403
+        )
 
-        response = self.client.post(
+        respuesta_invalida = self.client.post(
             reverse('reportar_llave', args=[self.llave_disponible.id]),
             {'motivo': 'La llave se rompió.'},
         )
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(respuesta_invalida.status_code, 404)
         self.assertEqual(ReporteLlave.objects.count(), 1)
 
-    def test_reported_key_stays_marked_after_becoming_available(self):
+    def test_llave_reportada_muestra_aviso_si_vuelve_a_disponible(self):
         ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2300,24 +2327,24 @@ class ReportesLlavesTests(TestCase):
         self.llave_en_uso.estado = 'Disponible'
         self.llave_en_uso.save(update_fields=['estado'])
 
-        dashboard = self.client.get(reverse('dashboard'))
+        tablero = self.client.get(reverse('dashboard'))
 
-        self.assertContains(dashboard, 'NFC-EN-USO')
-        self.assertNotContains(dashboard, 'badge-llave-reportada">Reportada')
+        self.assertContains(tablero, 'NFC-EN-USO')
+        self.assertNotContains(tablero, 'badge-llave-reportada">Reportada')
         self.assertNotContains(
-            dashboard, 'aria-label="Reportar llave NFC-EN-USO"'
+            tablero, 'aria-label="Reportar llave NFC-EN-USO"'
         )
 
-    def test_agent_cannot_submit_an_empty_report_reason(self):
-        response = self.client.post(
+    def test_agente_no_puede_enviar_reporte_con_motivo_vacio(self):
+        respuesta = self.client.post(
             reverse('reportar_llave', args=[self.llave_en_uso.id]),
             {'motivo': '   '},
         )
 
-        self.assertRedirects(response, reverse('dashboard'))
+        self.assertRedirects(respuesta, reverse('dashboard'))
         self.assertFalse(ReporteLlave.objects.exists())
 
-    def test_jefatura_report_link_is_hidden_without_key_module(self):
+    def test_enlace_reportes_se_oculta_en_puesto_sin_modulo_llaves(self):
         jefatura = Usuario.objects.create_user(
             dni='reportes-jefe-puesto-sin-llaves',
             first_name='Jefa',
@@ -2332,25 +2359,24 @@ class ReportesLlavesTests(TestCase):
             modulo_llaves=False,
         )
         self.client.force_login(jefatura)
-        session = self.client.session
-        session['puesto_id'] = puesto_sin_llaves.id
-        session.save()
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto_sin_llaves.id
+        sesion.save()
 
-        response = self.client.get(reverse('reportes_llaves'))
-
+        respuesta = self.client.get(reverse('reportes_llaves'))
         self.assertNotContains(
-            response, f'href="{reverse("reportes_llaves")}"'
+            respuesta, f'href="{reverse("reportes_llaves")}"'
         )
 
-        session = self.client.session
-        session.pop('puesto_id', None)
-        session.save()
-        response_global = self.client.get(reverse('reportes_llaves'))
+        sesion = self.client.session
+        sesion.pop('puesto_id', None)
+        sesion.save()
+        respuesta_global = self.client.get(reverse('reportes_llaves'))
         self.assertContains(
-            response_global, f'href="{reverse("reportes_llaves")}"'
+            respuesta_global, f'href="{reverse("reportes_llaves")}"'
         )
 
-    def test_all_jefaturas_can_review_and_comment_on_reports(self):
+    def test_jefaturas_pueden_revisar_y_comentar_reportes_abiertos(self):
         reporte = ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2374,25 +2400,27 @@ class ReportesLlavesTests(TestCase):
                 division=division,
             )
             self.client.force_login(usuario)
-            dashboard = self.client.get(reverse('dashboard'))
-            self.assertContains(dashboard, reverse('reportes_llaves'))
+
+            tablero = self.client.get(reverse('dashboard'))
+            self.assertContains(tablero, reverse('reportes_llaves'))
+            self.assertContains(tablero, reverse('historial_reportes_llaves'))
+            self.assertContains(tablero, 'badge-llave-reportada">Reportada')
+
+            pantalla_reportes = self.client.get(reverse('reportes_llaves'))
+            self.assertContains(pantalla_reportes, 'NFC-EN-USO')
+            self.assertContains(pantalla_reportes, 'Oficina Reportes')
+            self.assertContains(pantalla_reportes, 'Edificio Reportes')
             self.assertContains(
-                dashboard, reverse('historial_reportes_llaves')
+                pantalla_reportes, 'La llave todavía no fue devuelta.'
             )
-            self.assertContains(dashboard, 'badge-llave-reportada">Reportada')
-            response = self.client.get(reverse('reportes_llaves'))
-            self.assertContains(response, 'NFC-EN-USO')
-            self.assertContains(response, 'Oficina Reportes')
-            self.assertContains(response, 'Edificio Reportes')
-            self.assertContains(response, 'La llave todavía no fue devuelta.')
 
             comentario = f'Comentario de la jefatura {indice}.'
-            response = self.client.post(reverse('reportes_llaves'), {
+            respuesta = self.client.post(reverse('reportes_llaves'), {
                 'accion': 'comentario',
                 'reporte_id': reporte.id,
                 'comentario': comentario,
             })
-            self.assertRedirects(response, reverse('reportes_llaves'))
+            self.assertRedirects(respuesta, reverse('reportes_llaves'))
             self.assertEqual(
                 list(reporte.revisiones.values_list('comentario', flat=True)),
                 [
@@ -2401,16 +2429,17 @@ class ReportesLlavesTests(TestCase):
                 ],
             )
 
-        response = self.client.get(reverse('reportes_llaves'))
+        pantalla_reportes = self.client.get(reverse('reportes_llaves'))
         for indice in range(len(jefaturas)):
             self.assertContains(
-                response, f'Comentario de la jefatura {indice}.'
+                pantalla_reportes, f'Comentario de la jefatura {indice}.'
             )
-            self.assertContains(response, f'Jefatura {indice}')
+            self.assertContains(pantalla_reportes, f'Jefatura {indice}')
+
         reporte.refresh_from_db()
         self.assertEqual(reporte.revisiones.count(), len(jefaturas))
 
-    def test_jefatura_must_add_a_comment_to_mark_a_report_seen(self):
+    def test_jefatura_debe_escribir_comentario_para_marcar_visto(self):
         reporte = ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2427,17 +2456,17 @@ class ReportesLlavesTests(TestCase):
         )
         self.client.force_login(jefatura)
 
-        response = self.client.post(reverse('reportes_llaves'), {
+        respuesta = self.client.post(reverse('reportes_llaves'), {
             'accion': 'comentario',
             'reporte_id': reporte.id,
             'comentario': '   ',
         })
 
-        self.assertRedirects(response, reverse('reportes_llaves'))
+        self.assertRedirects(respuesta, reverse('reportes_llaves'))
         reporte.refresh_from_db()
         self.assertFalse(reporte.revisiones.exists())
 
-    def test_jefatura_can_close_report_and_find_it_in_history(self):
+    def test_jefatura_puede_cerrar_reporte_y_verlo_en_historial(self):
         reporte = ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2454,13 +2483,13 @@ class ReportesLlavesTests(TestCase):
         )
         self.client.force_login(jefatura)
 
-        response = self.client.post(reverse('reportes_llaves'), {
+        respuesta = self.client.post(reverse('reportes_llaves'), {
             'accion': 'cerrar',
             'reporte_id': reporte.id,
             'motivo_cierre': 'La llave fue encontrada y no requiere cambio.',
         })
 
-        self.assertRedirects(response, reverse('reportes_llaves'))
+        self.assertRedirects(respuesta, reverse('reportes_llaves'))
         reporte.refresh_from_db()
         self.assertIsNotNone(reporte.fecha_cierre)
         self.assertEqual(reporte.cerrado_por, jefatura)
@@ -2468,6 +2497,7 @@ class ReportesLlavesTests(TestCase):
             reporte.motivo_cierre,
             'La llave fue encontrada y no requiere cambio.',
         )
+
         reportes_abiertos = self.client.get(reverse('reportes_llaves'))
         self.assertNotContains(reportes_abiertos, 'NFC-EN-USO')
         self.assertContains(reportes_abiertos, 'class="menu-historial-toggle"')
@@ -2475,14 +2505,15 @@ class ReportesLlavesTests(TestCase):
         self.assertContains(
             reportes_abiertos, reverse('historial_reportes_llaves')
         )
-        historial = self.client.get(reverse('historial_reportes_llaves'))
-        self.assertContains(historial, 'NFC-EN-USO')
-        self.assertContains(
-            historial, 'La llave fue encontrada y no requiere cambio.'
-        )
-        self.assertContains(historial, 'Jefa Cierre')
 
-    def test_jefatura_must_provide_a_reason_to_close_report(self):
+        pantalla_historial = self.client.get(reverse('historial_reportes_llaves'))
+        self.assertContains(pantalla_historial, 'NFC-EN-USO')
+        self.assertContains(
+            pantalla_historial, 'La llave fue encontrada y no requiere cambio.'
+        )
+        self.assertContains(pantalla_historial, 'Jefa Cierre')
+
+    def test_jefatura_debe_indicar_motivo_para_cerrar_reporte(self):
         reporte = ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2499,18 +2530,18 @@ class ReportesLlavesTests(TestCase):
         )
         self.client.force_login(jefatura)
 
-        response = self.client.post(reverse('reportes_llaves'), {
+        respuesta = self.client.post(reverse('reportes_llaves'), {
             'accion': 'cerrar',
             'reporte_id': reporte.id,
             'motivo_cierre': '   ',
         })
 
-        self.assertRedirects(response, reverse('reportes_llaves'))
+        self.assertRedirects(respuesta, reverse('reportes_llaves'))
         reporte.refresh_from_db()
         self.assertIsNone(reporte.fecha_cierre)
         self.assertEqual(reporte.motivo_cierre, '')
 
-    def test_returning_key_closes_reports_and_moves_them_to_history(self):
+    def test_devolver_llave_cierra_reportes_abiertos_y_los_pasa_al_historial(self):
         reporte = ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2529,7 +2560,7 @@ class ReportesLlavesTests(TestCase):
             agente_entrega=self.agente,
         )
 
-        response = self.client.post(
+        respuesta = self.client.post(
             reverse('confirmar_retiro'),
             data=json.dumps({
                 'codigo_nfc': self.llave_en_uso.codigo_nfc,
@@ -2538,7 +2569,7 @@ class ReportesLlavesTests(TestCase):
             content_type='application/json',
         )
 
-        self.assertEqual(response.json()['status'], 'success')
+        self.assertEqual(respuesta.json()['status'], 'success')
         reporte.refresh_from_db()
         self.assertIsNotNone(reporte.fecha_cierre)
         self.assertEqual(reporte.cerrado_por, self.agente)
@@ -2558,11 +2589,11 @@ class ReportesLlavesTests(TestCase):
         self.assertNotContains(
             self.client.get(reverse('reportes_llaves')), 'NFC-EN-USO'
         )
-        historial = self.client.get(reverse('historial_reportes_llaves'))
-        self.assertContains(historial, 'NFC-EN-USO')
-        self.assertContains(historial, 'Llave devuelta')
+        pantalla_historial = self.client.get(reverse('historial_reportes_llaves'))
+        self.assertContains(pantalla_historial, 'NFC-EN-USO')
+        self.assertContains(pantalla_historial, 'Llave devuelta')
 
-    def test_report_protects_key_from_deletion(self):
+    def test_reporte_impide_eliminar_llave_asociada(self):
         ReporteLlave.objects.create(
             llave=self.llave_en_uso,
             reportante=self.agente,
@@ -2579,11 +2610,11 @@ class ReportesLlavesTests(TestCase):
         )
         self.client.force_login(admin)
 
-        response = self.client.get(
+        respuesta = self.client.post(
             reverse('eliminar_llave', args=[self.llave_en_uso.id])
         )
 
-        self.assertRedirects(response, reverse('configuracion_sistema'))
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
         self.assertTrue(Llave.objects.filter(pk=self.llave_en_uso.id).exists())
         self.assertTrue(ReporteLlave.objects.exists())
 
@@ -2599,6 +2630,7 @@ class HistorialAdminTests(TestCase):
             is_staff=True,
         )
         self.client.force_login(self.admin)
+
         auto = Auto.objects.get(numero=1)
         chofer = Chofer.objects.create(nombre_completo='Chofer de prueba')
         self.registro_automotor = RegistroAutomotor.objects.create(
@@ -2628,65 +2660,50 @@ class HistorialAdminTests(TestCase):
             motivo='La llave se perdió.',
         )
 
-    def test_histories_are_visible_and_deletable_in_admin(self):
-        response = self.client.get(reverse('admin:index'))
-        self.assertContains(response, 'Registro movimientos')
-        self.assertContains(response, 'Reportes de llaves')
-        self.assertContains(response, 'Registro bicicletero')
-        self.assertContains(response, 'Registro automotor')
+    def test_historiales_son_visibles_y_eliminables_en_admin(self):
+        inicio_admin = self.client.get(reverse('admin:index'))
+        self.assertContains(inicio_admin, 'Registro movimientos')
+        self.assertContains(inicio_admin, 'Reportes de llaves')
+        self.assertContains(inicio_admin, 'Registro bicicletero')
+        self.assertContains(inicio_admin, 'Registro automotor')
 
-        for model_name, date_field, next_field in (
+        for nombre_modelo, campo_fecha, campo_siguiente in (
             ('registromovimiento', 'fecha_hora_retiro', 'codigo_llave'),
             ('reportellave', 'fecha_reporte', 'reportante_nombre'),
             ('registrobicicletero', 'fecha_entrega', 'numero'),
             ('registroautomotor', 'fecha_salida', 'auto'),
         ):
-            response = self.client.get(
-                reverse(f'admin:puesto_{model_name}_changelist')
+            listado = self.client.get(
+                reverse(f'admin:puesto_{nombre_modelo}_changelist')
             )
-            self.assertEqual(response.status_code, 200)
-            display_fields = [
-                field for field in response.context['cl'].list_display
-                if field != 'action_checkbox'
+            self.assertEqual(listado.status_code, 200)
+            campos_visibles = [
+                campo for campo in listado.context['cl'].list_display
+                if campo != 'action_checkbox'
             ]
             self.assertEqual(
-                display_fields[:2],
-                [date_field, next_field],
+                campos_visibles[:2],
+                [campo_fecha, campo_siguiente],
             )
 
         registros = (
-            (
-                'reportellave',
-                self.reporte_llave,
-                ReporteLlave,
-            ),
-            (
-                'registrobicicletero',
-                self.registro_bicicletero,
-                RegistroBicicletero,
-            ),
-            (
-                'registroautomotor',
-                self.registro_automotor,
-                RegistroAutomotor,
-            ),
+            ('reportellave', self.reporte_llave, ReporteLlave),
+            ('registrobicicletero', self.registro_bicicletero, RegistroBicicletero),
+            ('registroautomotor', self.registro_automotor, RegistroAutomotor),
         )
 
-        for model_name, registro, model in registros:
-            with self.subTest(model=model_name):
-                lista = reverse(
-                    f'admin:puesto_{model_name}_changelist'
-                )
-                response = self.client.get(lista)
-                self.assertEqual(response.status_code, 200)
+        for nombre_modelo, registro, modelo in registros:
+            with self.subTest(modelo=nombre_modelo):
+                url_listado = reverse(f'admin:puesto_{nombre_modelo}_changelist')
+                self.assertEqual(self.client.get(url_listado).status_code, 200)
 
-                response = self.client.post(
+                respuesta_borrado = self.client.post(
                     reverse(
-                        f'admin:puesto_{model_name}_delete',
+                        f'admin:puesto_{nombre_modelo}_delete',
                         args=[registro.pk],
                     ),
                     {'post': 'yes'},
                 )
 
-                self.assertEqual(response.status_code, 302)
-                self.assertFalse(model.objects.filter(pk=registro.pk).exists())
+                self.assertEqual(respuesta_borrado.status_code, 302)
+                self.assertFalse(modelo.objects.filter(pk=registro.pk).exists())

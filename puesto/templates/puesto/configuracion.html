@@ -30,7 +30,7 @@
                                 <span class="toggle-icon">▾</span>
                                 <div>
                                     <h4>{{ edificio.nombre }}</h4>
-                                    <p style="margin: 0;">{{ edificio.puestoseguridad_set.count }} puestos · {{ edificio.oficina_set.count }} oficinas</p>
+                                    <p style="margin: 0;">{{ edificio.puestoseguridad_set.all|length }} puestos · {{ edificio.oficina_set.all|length }} oficinas</p>
                                 </div>
                             </button>
                             <div style="padding-right: 16px; display: flex; align-items: center; gap: 12px;">
@@ -55,7 +55,10 @@
                                                     {% if not puesto.modulo_llaves and not puesto.modulo_bicicletero and not puesto.modulo_automotor %}<small>Sin módulos</small>{% endif %}
                                                 </span>
                                                 <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
-                                                <a href="{% url 'eliminar_puesto' puesto.id %}" class="link-peligro chip-link" style="margin-left:4px;" onclick="return confirm('¿Eliminar Puesto?');">Eliminar</a>
+                                                <form method="post" action="{% url 'eliminar_puesto' puesto.id %}" style="display: inline;" onsubmit="return confirm('¿Eliminar Puesto?');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="link-peligro chip-link" style="margin-left:4px;">Eliminar</button>
+                                                </form>
                                             </span>
                                         {% endfor %}
                                     </div>
@@ -82,6 +85,10 @@
                                                 <a href="{% url 'editar_oficina' oficina.id %}" class="btn-secundario btn-pequeno">Editar</a>
                                                 <button class="btn-secundario btn-pequeno" onclick="abrirModalPersonal('{{ oficina.id }}', '{{ oficina.nombre|escapejs }}')">+ Personal</button>
                                                 <button class="btn-secundario btn-pequeno" onclick="abrirModalLlave('{{ oficina.id }}', '{{ oficina.nombre|escapejs }}')">+ Llave</button>
+                                                <form method="post" action="{% url 'archivar_oficina' oficina.id %}" style="display: inline;" onsubmit="return confirm('¿Archivar esta oficina? Se ocultará del tablero conservando su historial.');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="link-peligro">Archivar</button>
+                                                </form>
                                             </div>
                                         </div>
                                         <div class="card-oficina-body">
@@ -116,7 +123,7 @@
 
                                             <div class="bloque-card">
                                                 <h5>Llaves</h5>
-                                                {% with llaves_oficina=oficina.llave_set.all %}
+                                                {% with llaves_oficina=oficina.llaves_activas %}
                                                     {% if llaves_oficina %}
                                                         <ul>
                                                             {% for llave in llaves_oficina %}
@@ -127,7 +134,10 @@
                                                                 </div>
                                                                 <div style="display: flex; gap: 8px;">
                                                                     <a href="{% url 'editar_llave' llave.id %}" class="link-accion">Editar</a>
-                                                                    <a href="{% url 'eliminar_llave' llave.id %}" class="link-peligro" onclick="return confirm('¿Eliminar Llave?');">X</a>
+                                                                    <form method="post" action="{% url 'eliminar_llave' llave.id %}" onsubmit="return confirm('¿Eliminar o archivar esta llave?');">
+                                                                        {% csrf_token %}
+                                                                        <button type="submit" class="link-peligro">X</button>
+                                                                    </form>
                                                                 </div>
                                                             </li>
                                                             {% endfor %}
@@ -147,8 +157,8 @@
                 </div>
             </section>
 
-            <section class="bloque-edificio {% if not form_auto.errors %}is-collapsed{% endif %}" style="margin-top: 8px;">
-                <button class="btn-toggle-edificio" type="button" aria-expanded="{% if form_auto.errors %}true{% else %}false{% endif %}" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
+                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
                     <span class="toggle-icon">▾</span>
                     <div>
                         <h4 style="color: #475569;">Personal de Maestranza </h4>
@@ -189,8 +199,8 @@
                 </div>
             </section>
 
-            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
-                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+            <section class="bloque-edificio {% if not form_auto.errors %}is-collapsed{% endif %}" style="margin-top: 8px;">
+                <button class="btn-toggle-edificio" type="button" aria-expanded="{% if form_auto.errors %}true{% else %}false{% endif %}" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
                     <span class="toggle-icon">▾</span>
                     <div>
                         <h4 style="color: #475569;">Control Automotor</h4>
@@ -407,6 +417,18 @@
     {% if form_autorizado.errors %}
         <div id="open-modal-marker" data-open-modal="modal-autorizado"></div>
     {% endif %}
+    {% if form_llave.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-llave"></div>
+    {% endif %}
+    {% if form_oficina.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-oficina"></div>
+    {% endif %}
+    {% if form_edificio.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-edificio"></div>
+    {% endif %}
+    {% if form_puesto.errors %}
+        <div id="open-modal-marker" data-open-modal="modal-puesto"></div>
+    {% endif %}
 
     <script>
         function abrirModalOficina(edificioId, edificioNombre) {
@@ -492,9 +514,9 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
-            if(selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
+            if (selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
-            if(esChofer) esChofer.addEventListener('change', ajustarCamposAutorizado);
+            if (esChofer) esChofer.addEventListener('change', ajustarCamposAutorizado);
             ajustarCamposAutorizado();
         });
     </script>
