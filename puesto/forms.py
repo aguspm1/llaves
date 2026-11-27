@@ -1,8 +1,17 @@
 from django import forms
+from django.db.models import Q
+
 from .models import (
-    Auto, Autorizado, Chofer, Edificio, Llave, Oficina, PuestoSeguridad,
+    Auto,
+    Autorizado,
+    Chofer,
+    Edificio,
+    Llave,
+    Oficina,
+    PuestoSeguridad,
     Usuario,
 )
+
 
 class RegistroUsuarioForm(forms.ModelForm):
     ROL_CHOICES = [
@@ -10,13 +19,22 @@ class RegistroUsuarioForm(forms.ModelForm):
         ('AGENTE_CONTRATADO', 'Agente de Seguridad (Contratado)'),
         ('ADMIN', 'División Administrativa'),
     ]
-    rol = forms.ChoiceField(choices=ROL_CHOICES, label='Rol del personal', initial='AGENTE')
+    rol = forms.ChoiceField(
+        choices=ROL_CHOICES, label='Rol del personal', initial='AGENTE'
+    )
 
     class Meta:
         model = Usuario
         fields = [
-            'rol', 'nivel_jerarquico', 'departamento', 'division',
-            'dni', 'first_name', 'last_name', 'legajo', 'turno',
+            'rol',
+            'nivel_jerarquico',
+            'departamento',
+            'division',
+            'dni',
+            'first_name',
+            'last_name',
+            'legajo',
+            'turno',
         ]
         labels = {
             'nivel_jerarquico': 'Cargo jerárquico',
@@ -37,10 +55,10 @@ class RegistroUsuarioForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
-            
+
         self.fields['dni'].widget.attrs.update({'maxlength': '8'})
         self.fields['legajo'].widget.attrs.update({'maxlength': '6'})
-        
+
         self.fields['turno'].required = False
         self.fields['legajo'].required = False
 
@@ -52,18 +70,22 @@ class RegistroUsuarioForm(forms.ModelForm):
         nivel_jerarquico = cleaned_data.get('nivel_jerarquico')
         departamento = cleaned_data.get('departamento')
         division = cleaned_data.get('division')
-        
+
         if rol in ['AGENTE', 'AGENTE_CONTRATADO']:
             requiere_turno = nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']
             if requiere_turno and not turno:
-                self.add_error('turno', 'El turno es obligatorio para Agentes de Seguridad.')
+                self.add_error(
+                    'turno', 'El turno es obligatorio para Agentes de Seguridad.'
+                )
             elif not requiere_turno:
                 cleaned_data['turno'] = None
-            
+
             # Si es de planta, exigimos el legajo
             if rol == 'AGENTE' and not legajo:
-                self.add_error('legajo', 'El legajo es obligatorio para agentes de planta.')
-            
+                self.add_error(
+                    'legajo', 'El legajo es obligatorio para agentes de planta.'
+                )
+
             # Si es contratado, blanqueamos el legajo para que no se guarde basura
             if rol == 'AGENTE_CONTRATADO':
                 cleaned_data['legajo'] = None
@@ -73,53 +95,69 @@ class RegistroUsuarioForm(forms.ModelForm):
                 cleaned_data['division'] = ''
             elif nivel_jerarquico == 'JEFE_DEPARTAMENTO':
                 if not departamento:
-                    self.add_error('departamento', 'Seleccione el departamento a cargo.')
+                    self.add_error(
+                        'departamento', 'Seleccione el departamento a cargo.'
+                    )
                 cleaned_data['division'] = ''
             elif nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']:
                 if not division:
-                    self.add_error('division', 'Seleccione la división o equipo al que pertenece.')
-                cleaned_data['departamento'] = Usuario.DIVISION_DEPARTAMENTO.get(division, '')
+                    self.add_error(
+                        'division',
+                        'Seleccione la división o equipo al que pertenece.',
+                    )
+                cleaned_data['departamento'] = Usuario.DIVISION_DEPARTAMENTO.get(
+                    division, ''
+                )
         else:
             cleaned_data['legajo'] = None
             cleaned_data['turno'] = None
             cleaned_data['nivel_jerarquico'] = 'AGENTE'
             cleaned_data['departamento'] = ''
             cleaned_data['division'] = ''
-            
+
         return cleaned_data
 
     def save(self, commit=True):
         user = super().save(commit=False)
         user.set_password(user.dni)
-        user.es_admin = (self.cleaned_data.get('rol') == 'ADMIN')
+        user.es_admin = self.cleaned_data.get('rol') == 'ADMIN'
         user.is_staff = user.es_admin
         if commit:
             user.save()
         return user
 
+
 class AutorizadoForm(forms.ModelForm):
     class Meta:
         model = Autorizado
         fields = [
-            'nombre_completo', 'tipo', 'oficina', 'legajo', 'dni',
-            'es_chofer', 'destino_libre',
+            'nombre_completo',
+            'tipo',
+            'oficina',
+            'legajo',
+            'dni',
+            'es_chofer',
+            'destino_libre',
         ]
         labels = {
-            'nombre_completo': 'Nombre y Apellido', 'tipo': 'Tipo de Vínculo',
-            'oficina': 'Oficina', 'legajo': 'Número de Legajo', 'dni': 'Número de DNI',
+            'nombre_completo': 'Nombre y Apellido',
+            'tipo': 'Tipo de Vínculo',
+            'oficina': 'Oficina',
+            'legajo': 'Número de Legajo',
+            'dni': 'Número de DNI',
             'es_chofer': 'También está habilitado como chofer',
             'destino_libre': 'Puede viajar con destino libre',
         }
-        
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
-            
+
         # Limitamos los caracteres
         self.fields['dni'].widget.attrs.update({'maxlength': '8'})
         self.fields['legajo'].widget.attrs.update({'maxlength': '6'})
-        
+
         self.fields['oficina'].required = False
         self.fields['legajo'].required = False
         self.fields['dni'].required = False
@@ -132,18 +170,31 @@ class AutorizadoForm(forms.ModelForm):
         dni = cleaned_data.get('dni')
 
         if tipo == 'PERSONAL':
-            if not oficina: self.add_error('oficina', 'Seleccione la oficina a la que pertenece.')
-            if not legajo: self.add_error('legajo', 'El legajo es obligatorio para el personal.')
+            if not oficina:
+                self.add_error(
+                    'oficina', 'Seleccione la oficina a la que pertenece.'
+                )
+            if not legajo:
+                self.add_error(
+                    'legajo', 'El legajo es obligatorio para el personal.'
+                )
             cleaned_data['dni'] = None
         elif tipo == 'MAESTRANZA':
-            if not legajo: self.add_error('legajo', 'El legajo es obligatorio para maestranza.')
+            if not legajo:
+                self.add_error(
+                    'legajo', 'El legajo es obligatorio para maestranza.'
+                )
             cleaned_data['oficina'] = None
             cleaned_data['dni'] = None
         elif tipo == 'EXTERNO':
             if not oficina and not cleaned_data.get('es_chofer'):
-                self.add_error('oficina', 'Seleccione la oficina para el contratado.')
+                self.add_error(
+                    'oficina', 'Seleccione la oficina para el contratado.'
+                )
             if not dni:
-                self.add_error('dni', 'El DNI es obligatorio para contratados externos.')
+                self.add_error(
+                    'dni', 'El DNI es obligatorio para contratados externos.'
+                )
             cleaned_data['legajo'] = None
 
         if not cleaned_data.get('es_chofer'):
@@ -190,8 +241,13 @@ class DatosUsuarioBicicleteroForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get('es_personal') and not cleaned_data.get('sector', '').strip():
-            self.add_error('sector', 'Indique el sector para personal de la biblioteca.')
+        if (
+            cleaned_data.get('es_personal')
+            and not cleaned_data.get('sector', '').strip()
+        ):
+            self.add_error(
+                'sector', 'Indique el sector para personal de la biblioteca.'
+            )
         return cleaned_data
 
 
@@ -206,7 +262,9 @@ class EntregaBicicleteroForm(DatosUsuarioBicicleteroForm):
         self.fields['numero'].choices = [
             (numero, str(numero)) for numero in (numeros_disponibles or [])
         ]
-        self.order_fields(['numero', 'nombre', 'apellido', 'dni', 'es_personal', 'sector'])
+        self.order_fields(
+            ['numero', 'nombre', 'apellido', 'dni', 'es_personal', 'sector']
+        )
 
 
 class AutoAutomotorForm(forms.ModelForm):
@@ -225,28 +283,35 @@ class AutoAutomotorForm(forms.ModelForm):
             field.widget.attrs.update({'class': 'input-formulario'})
             field.required = True
 
+
 class SalidaAutomotorForm(forms.Form):
     chofer = forms.ModelChoiceField(
         queryset=Chofer.objects.none(),
         label='Chofer',
         empty_label='Seleccione un chofer',
     )
-    destino = forms.CharField(max_length=250, label='Destino', required=False)
+    destino = forms.CharField(
+        max_length=250, label='Destino', required=False
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        from django.db.models import Q
-        self.fields['chofer'].queryset = Chofer.objects.filter(
-            activo=True,
-        ).filter(
-            Q(autorizado__isnull=True)
-            | Q(autorizado__es_chofer=True, autorizado__activo=True)
-        ).select_related('autorizado').order_by('nombre_completo')
+        self.fields['chofer'].queryset = (
+            Chofer.objects.filter(activo=True)
+            .filter(
+                Q(autorizado__isnull=True)
+                | Q(autorizado__es_chofer=True, autorizado__activo=True)
+            )
+            .select_related('autorizado')
+            .order_by('nombre_completo')
+        )
         self.fields['chofer'].widget.attrs.update({
             'class': 'input-formulario',
             'id': 'id_chofer_salida',
         })
-        self.fields['destino'].widget.attrs.update({'class': 'input-formulario'})
+        self.fields['destino'].widget.attrs.update(
+            {'class': 'input-formulario'}
+        )
 
     def clean(self):
         cleaned_data = super().clean()
@@ -254,13 +319,17 @@ class SalidaAutomotorForm(forms.Form):
         destino = (cleaned_data.get('destino') or '').strip()
         destino_libre = (
             chofer.autorizado.destino_libre
-            if chofer and chofer.autorizado_id else
-            chofer.destino_libre if chofer else False
+            if chofer and chofer.autorizado_id
+            else chofer.destino_libre
+            if chofer
+            else False
         )
         if chofer and destino_libre:
             cleaned_data['destino'] = ''
         elif chofer and not destino:
-            self.add_error('destino', 'El destino es obligatorio para este chofer.')
+            self.add_error(
+                'destino', 'El destino es obligatorio para este chofer.'
+            )
         else:
             cleaned_data['destino'] = destino
         return cleaned_data
@@ -300,37 +369,60 @@ class EdificioForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['nombre'].widget.attrs.update({'class': 'input-formulario'})
+        self.fields['nombre'].widget.attrs.update(
+            {'class': 'input-formulario'}
+        )
+
 
 class OficinaForm(forms.ModelForm):
     class Meta:
         model = Oficina
-        fields = ['nombre', 'edificio']
-        labels = {'nombre': 'Nombre de la Oficina', 'edificio': 'Edificio'}
+        fields = ['nombre', 'piso', 'edificio']
+        labels = {
+            'nombre': 'Nombre de la Oficina',
+            'piso': 'Piso',
+            'edificio': 'Edificio',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
+
 
 class PuestoForm(forms.ModelForm):
     class Meta:
         model = PuestoSeguridad
         fields = [
-            'nombre', 'edificio', 'modulo_llaves', 'modulo_bicicletero',
+            'nombre',
+            'edificio',
+            'edificios_adicionales',
+            'modulo_llaves',
+            'modulo_bicicletero',
             'modulo_automotor',
         ]
         labels = {
             'nombre': 'Nombre del Puesto',
-            'edificio': 'Edificio',
+            'edificio': 'Edificio principal',
+            'edificios_adicionales': 'Otros edificios que atiende este puesto',
             'modulo_llaves': 'Tablero de Llaves',
             'modulo_bicicletero': 'Bicicletero',
             'modulo_automotor': 'Control Automotor',
         }
         help_texts = {
-            'modulo_llaves': 'Habilita la consulta y entrega/devolución de llaves.',
-            'modulo_bicicletero': 'Habilita las operaciones del bicicletero.',
-            'modulo_automotor': 'Habilita las operaciones del control automotor.',
+            'edificios_adicionales': (
+                'Opcional. Seleccioná otros edificios cuyas oficinas operan'
+                ' desde este puesto.'
+            ),
+            'modulo_llaves': (
+                'Habilita la consulta y entrega/devolución de llaves.'
+            ),
+            'modulo_bicicletero': (
+                'Habilita las operaciones del bicicletero.'
+            ),
+            'modulo_automotor': (
+                'Habilita las operaciones del control automotor.'
+            ),
         }
 
     def __init__(self, *args, **kwargs):
@@ -338,11 +430,16 @@ class PuestoForm(forms.ModelForm):
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
 
+
 class LlaveForm(forms.ModelForm):
     class Meta:
         model = Llave
-        fields = ['codigo_nfc', 'oficina']
-        labels = {'codigo_nfc': 'Código NFC (Escanee la tarjeta)', 'oficina': 'Oficina a la que pertenece'}
+        fields = ['codigo_nfc', 'oficina', 'tiene_copia']
+        labels = {
+            'codigo_nfc': 'Código de la llave',
+            'oficina': 'Oficina a la que pertenece',
+            'tiene_copia': 'Tiene copia en tablero (4.º piso)',
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

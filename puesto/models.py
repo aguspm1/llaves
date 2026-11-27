@@ -5,15 +5,24 @@ from django.utils import timezone
 # --- 1. CONFIGURACIÓN DE ROLES Y EDIFICIOS ---
 class Edificio(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
-    def __str__(self): return self.nombre
+    def __str__(self):
+        return self.nombre
 
 class PuestoSeguridad(models.Model):
     nombre = models.CharField(max_length=100)
     edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE)
+    edificios_adicionales = models.ManyToManyField(
+        Edificio,
+        blank=True,
+        related_name='puestos_adicionales',
+        verbose_name='Edificios adicionales atendidos',
+    )
     modulo_llaves = models.BooleanField(default=False)
     modulo_bicicletero = models.BooleanField(default=False)
     modulo_automotor = models.BooleanField(default=False)
-    def __str__(self): return f"{self.nombre} ({self.edificio.nombre})"
+
+    def __str__(self):
+        return f"{self.nombre} ({self.edificio.nombre})"
 
 # --- 2. USUARIOS DEL SISTEMA (Agentes y Admins) ---
 class UsuarioManager(BaseUserManager):
@@ -113,16 +122,22 @@ class Usuario(AbstractUser):
 # --- 3. GESTIÓN DE OFICINAS Y LLAVES ---
 class Oficina(models.Model):
     nombre = models.CharField(max_length=100)
+    piso = models.CharField(max_length=50, blank=True, default='')
     edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE)
     activo= models.BooleanField(default=True)
-    def __str__(self): return f"{self.nombre} - {self.edificio.nombre}"
+    def __str__(self):
+        if self.piso:
+            return f"{self.nombre} - Piso {self.piso} ({self.edificio.nombre})"
+        return f"{self.nombre} - {self.edificio.nombre}"
 
 class Llave(models.Model):
     codigo_nfc = models.CharField(max_length=100, unique=True)
     oficina = models.ForeignKey(Oficina, on_delete=models.CASCADE)
     estado = models.CharField(max_length=20, choices=[('Disponible','Disponible'),('En Uso','En Uso')], default='Disponible')
+    tiene_copia = models.BooleanField(default=False)
     activo = models.BooleanField(default=True)
     def __str__(self): return f"Llave: {self.oficina.nombre}"
+
 
 # --- 4. AUTORIZADOS (Personal, Maestranza, etc.) ---
 class Autorizado(models.Model):

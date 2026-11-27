@@ -77,6 +77,11 @@ urlpatterns = [
     path('configuracion/autorizado/eliminar/<int:id>/', views.eliminar_autorizado, name='eliminar_autorizado'),
     path('configuracion/puesto/eliminar/<int:id>/', views.eliminar_puesto, name='eliminar_puesto'),
     path('configuracion/llave/eliminar/<int:id>/', views.eliminar_llave, name='eliminar_llave'),
-]
+    path('configuracion/oficina/archivar/<int:oficina_id>/', views.archivar_oficina, name='archivar_oficina'),
+    path('configuracion/llave/archivar/<int:llave_id>/', views.archivar_llave, name='archivar_llave'),
+    path('configuracion/edificio/editar/<int:id>/', views.editar_edificio, name='editar_edificio'),
+    path('configuracion/edificio/eliminar/<int:id>/', views.eliminar_edificio, name='eliminar_edificio'),
+    path('llaves/<int:llave_id>/reportar-sin-copia/',views.reportar_falta_copia_llave,name='reportar_falta_copia_llave',),
 
-    
+
+    ]   

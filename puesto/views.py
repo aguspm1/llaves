@@ -129,6 +129,31 @@ def nombre_puesto_actual(usuario, puesto):
     return f'Vista Global ({usuario.get_nivel_jerarquico_display()})'
 
 
+def edificios_ids_de_puesto(puesto):
+    """Devuelve el conjunto de IDs de edificios (principal + adicionales) de un puesto."""
+    if not puesto:
+        return set()
+    ids = {puesto.edificio_id}
+    ids.update(puesto.edificios_adicionales.values_list('id', flat=True))
+    return ids
+
+
+def agrupar_llaves_por_piso(llaves_qs):
+    """Agrupa un iterable de llaves (con oficina precargada) por piso ordenadamente."""
+    por_piso = {}
+    for llave in llaves_qs:
+        piso_limpio = (llave.oficina.piso or '').strip()
+        clave = piso_limpio.casefold() if piso_limpio else 'zzz_sin_piso'
+        titulo_piso = f'Piso {piso_limpio}' if piso_limpio else 'Sin piso asignado'
+        if clave not in por_piso:
+            por_piso[clave] = {
+                'titulo': titulo_piso,
+                'llaves': [],
+            }
+        por_piso[clave]['llaves'].append(llave)
+    return [por_piso[clave] for clave in sorted(por_piso.keys())]
+
+
 # ==========================================
 # 3. FUNCIONES AUXILIARES DE FORMATO, FILTROS Y EXPORTACIÓN
 # ==========================================
@@ -489,7 +514,6 @@ def construir_organigrama():
             'divisiones': divisiones,
         })
 
-    # Detecta usuarios importados o incompletos que aún no tienen asignada división/departamento
     sin_dependencia = [
         persona for persona in personal
         if (
@@ -552,7 +576,6 @@ def editar_usuario(request, id):
             )
             return redirect('registrar_usuario')
     else:
-        # Deduce el rol inicial del selector según los atributos guardados del usuario
         if registro.es_admin:
             initial_rol = 'ADMIN'
         elif not registro.legajo:
@@ -641,8 +664,8 @@ def dashboard_guardia(request):
     """
     Pantalla principal (Tablero de Llaves):
     - Si el puesto actual no usa llaves pero sí Automotor o Bicicletero, redirige automáticamente.
-    - Si el usuario es Admin o Jefatura sin puesto elegido, arma el tablero global agrupado por edificio.
-    - Si tiene puesto elegido, muestra únicamente las llaves activas del edificio correspondiente.
+    - Si el usuario es Admin o Jefatura sin puesto elegido, arma el tablero global agrupado por edificio y piso.
+    - Si tiene puesto elegido, muestra las llaves activas de los edificios asignados al puesto, agrupadas por edificio y piso.
     """
     usuario = request.user
     puesto = None if usuario.es_admin else puesto_de_sesion(request)
@@ -662,12 +685,12 @@ def dashboard_guardia(request):
     else:
         if puesto is None:
             return redirect('seleccionar_puesto')
+        ids_edificios = edificios_ids_de_puesto(puesto)
         llaves = (
-            llaves_base.filter(oficina__edificio=puesto.edificio)
+            llaves_base.filter(oficina__edificio_id__in=ids_edificios)
             if llaves_habilitado else Llave.objects.none()
         )
 
-    # Anota en una sola subconsulta SQL si cada llave tiene algún reporte abierto
     llaves = llaves.annotate(
         tiene_reporte=Exists(
             ReporteLlave.objects.filter(
@@ -681,7 +704,7 @@ def dashboard_guardia(request):
         puesto is None and (usuario.es_admin or usuario.es_jefatura_operativa)
     )
     tablero_por_edificio = []
-    if vista_global_tablero and llaves_habilitado:
+    if llaves_habilitado:
         grupos_por_edificio = {}
 
         def grupo_para_edificio(edificio):
@@ -694,30 +717,58 @@ def dashboard_guardia(request):
                 }
             return grupos_por_edificio[edificio.pk]
 
-        puestos_con_llaves = PuestoSeguridad.objects.filter(
-            modulo_llaves=True
-        ).select_related('edificio').order_by('edificio__nombre', 'nombre')
-        for puesto_con_llaves in puestos_con_llaves:
-            grupo_para_edificio(puesto_con_llaves.edificio)['puestos'].append(
-                puesto_con_llaves
+        if vista_global_tablero:
+            puestos_con_llaves = PuestoSeguridad.objects.filter(
+                modulo_llaves=True
+            ).select_related('edificio').prefetch_related('edificios_adicionales').order_by(
+                'edificio__nombre', 'nombre'
             )
+            for puesto_con_llaves in puestos_con_llaves:
+                grupo_para_edificio(puesto_con_llaves.edificio)['puestos'].append(
+                    puesto_con_llaves
+                )
+                for edificio_extra in puesto_con_llaves.edificios_adicionales.all():
+                    grupo_para_edificio(edificio_extra)['puestos'].append(
+                        puesto_con_llaves
+                    )
+        else:
+            edificios_del_puesto = Edificio.objects.filter(
+                pk__in=edificios_ids_de_puesto(puesto)
+            ).order_by('nombre')
+            for edificio_puesto in edificios_del_puesto:
+                grupo_para_edificio(edificio_puesto)
 
-        llaves_globales = llaves.select_related('oficina__edificio').order_by(
-            'oficina__edificio__nombre', 'oficina__nombre', 'codigo_nfc'
+        llaves_tablero = list(
+            llaves.select_related('oficina__edificio').order_by(
+                'oficina__edificio__nombre', 'oficina__piso', 'oficina__nombre', 'codigo_nfc'
+            )
         )
-        for llave in llaves_globales:
+        for llave in llaves_tablero:
             grupo = grupo_para_edificio(llave.oficina.edificio)
             estado = 'disponibles' if llave.estado == 'Disponible' else 'en_uso'
             grupo[estado].append(llave)
+
+        for grupo in grupos_por_edificio.values():
+            grupo['disponibles_por_piso'] = agrupar_llaves_por_piso(grupo['disponibles'])
+            grupo['en_uso_por_piso'] = agrupar_llaves_por_piso(grupo['en_uso'])
 
         tablero_por_edificio = sorted(
             grupos_por_edificio.values(),
             key=lambda grupo: grupo['edificio'].nombre.casefold(),
         )
 
+    disponibles_lista = list(
+        llaves.filter(estado='Disponible').select_related('oficina').order_by('oficina__piso', 'oficina__nombre')
+    )
+    en_uso_lista = list(
+        llaves.filter(estado='En Uso').select_related('oficina').order_by('oficina__piso', 'oficina__nombre')
+    )
+
     contexto = {
-        'disponibles': llaves.filter(estado='Disponible').select_related('oficina').order_by('oficina__nombre'),
-        'en_uso': llaves.filter(estado='En Uso').select_related('oficina').order_by('oficina__nombre'),
+        'disponibles': disponibles_lista,
+        'en_uso': en_uso_lista,
+        'disponibles_por_piso': agrupar_llaves_por_piso(disponibles_lista),
+        'en_uso_por_piso': agrupar_llaves_por_piso(en_uso_lista),
         'vista_global_tablero': vista_global_tablero,
         'tablero_por_edificio': tablero_por_edificio,
         'puesto_actual': nombre_puesto_actual(usuario, puesto),
@@ -749,7 +800,7 @@ def reportar_llave(request, llave_id):
         pk=llave_id,
         activo=True,
         estado='En Uso',
-        oficina__edificio_id=puesto.edificio_id,
+        oficina__edificio_id__in=edificios_ids_de_puesto(puesto),
     )
     motivo = request.POST.get('motivo', '').strip()
     if not motivo:
@@ -898,7 +949,6 @@ def bicicletero(request):
             if form_entrega.is_valid():
                 datos = form_entrega.cleaned_data
                 try:
-                    # La restricción UniqueConstraint evita que dos guardias asignen el mismo espacio a la vez
                     with transaction.atomic():
                         RegistroBicicletero.objects.create(
                             numero=datos['numero'],
@@ -931,7 +981,6 @@ def bicicletero(request):
                         registro = RegistroBicicletero.objects.select_for_update().get(
                             numero=int(numero), fecha_devolucion__isnull=True
                         )
-                        # Reutiliza los datos de quien retiró para completar la devolución rápidamente
                         registro.nombre_devolucion = registro.nombre_entrega
                         registro.apellido_devolucion = registro.apellido_entrega
                         registro.dni_devolucion = registro.dni_entrega
@@ -1074,7 +1123,6 @@ def control_automotor(request):
             fecha_devolucion__isnull=True,
         ).select_related('chofer_salida', 'puesto_entrega')
     }
-    # Guarda la última devolución de cada auto para advertir en pantalla si quedó pendiente su llave
     ultimas_devoluciones = {}
     for registro in RegistroAutomotor.objects.filter(
         auto_id__in=auto_ids,
@@ -1121,7 +1169,7 @@ def control_automotor(request):
 def procesar_nfc(request):
     """
     Paso 1 del escaneo NFC:
-    Recibe el código leído, verifica que pertenezca al edificio del puesto actual
+    Recibe el código leído, verifica que pertenezca a los edificios asignados al puesto actual
     e informa al frontend si corresponde abrir el modal en modo 'retiro' o 'devolución'.
     """
     if not request.user.is_authenticated:
@@ -1159,7 +1207,7 @@ def procesar_nfc(request):
     except Llave.DoesNotExist:
         return JsonResponse({'status': 'error', 'mensaje': 'Llave no reconocida'})
 
-    if llave.oficina.edificio_id != puesto.edificio_id:
+    if llave.oficina.edificio_id not in edificios_ids_de_puesto(puesto):
         return JsonResponse({
             'status': 'error',
             'mensaje': 'Esta llave pertenece a otro edificio y no puede gestionarse desde aquí.',
@@ -1233,13 +1281,12 @@ def buscar_autorizado(request):
         Llave.objects.select_related('oficina').filter(codigo_nfc=codigo_llave, activo=True).first()
         if codigo_llave else None
     )
-    if codigo_llave and llave and llave.oficina.edificio_id != puesto.edificio_id:
+    if codigo_llave and llave and llave.oficina.edificio_id not in edificios_ids_de_puesto(puesto):
         return JsonResponse({
             'status': 'error',
             'mensaje': 'Esta llave pertenece a otro edificio y no puede gestionarse desde aquí.',
         }, status=403)
 
-    # En retiros (llave Disponible), solo Maestranza o personal de esa misma oficina puede retirarla
     if codigo_llave and autorizado.tipo != 'MAESTRANZA':
         if llave and llave.estado == 'Disponible' and autorizado.oficina_id != llave.oficina_id:
             return JsonResponse({
@@ -1307,10 +1354,9 @@ def confirmar_retiro(request):
             llave = Llave.objects.select_for_update().select_related('oficina').get(
                 codigo_nfc=codigo, activo=True, oficina__activo=True
             )
-            if llave.oficina.edificio_id != puesto_operacion.edificio_id:
+            if llave.oficina.edificio_id not in edificios_ids_de_puesto(puesto_operacion):
                 return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio.'})
 
-            # RAMA A: La llave estaba prestada -> registramos su devolución
             if llave.estado == 'En Uso':
                 movimiento = RegistroMovimiento.objects.select_for_update().filter(
                     llave=llave, fecha_devolucion__isnull=True
@@ -1328,7 +1374,6 @@ def confirmar_retiro(request):
                 llave.estado = 'Disponible'
                 llave.save(update_fields=['estado'])
 
-                # Cierra automáticamente reportes abiertos asociados a esta llave
                 ReporteLlave.objects.filter(
                     llave=llave,
                     fecha_cierre__isnull=True,
@@ -1344,7 +1389,6 @@ def confirmar_retiro(request):
                     'mensaje': 'Devolución confirmada',
                 })
 
-            # RAMA B: La llave estaba disponible -> validamos oficina y registramos retiro
             if autorizado.tipo != 'MAESTRANZA' and autorizado.oficina_id != llave.oficina_id:
                 return JsonResponse({
                     'status': 'error',
@@ -1382,7 +1426,7 @@ def confirmar_retiro(request):
 
 @login_required(login_url='login')
 def historial(request):
-    """Muestra el historial auditable de llaves filtrado por edificio (si opera desde un puesto) y criterios de búsqueda."""
+    """Muestra el historial auditable de llaves filtrado por edificios del puesto y criterios de búsqueda."""
     puesto = None if request.user.es_admin else puesto_de_sesion(request)
     if not modulo_habilitado(request.user, puesto, 'modulo_llaves'):
         if not request.user.es_admin and not request.user.es_jefatura_operativa and puesto is None:
@@ -1394,7 +1438,9 @@ def historial(request):
     if not (request.user.es_admin or (request.user.es_jefatura_operativa and puesto is None)):
         if puesto is None:
             return redirect('seleccionar_puesto')
-        movimientos = movimientos.filter(llave__oficina__edificio=puesto.edificio)
+        movimientos = movimientos.filter(
+            llave__oficina__edificio_id__in=edificios_ids_de_puesto(puesto)
+        )
 
     contexto = {
         'movimientos': movimientos[:200],
@@ -1690,7 +1736,6 @@ def configuracion_sistema(request):
             messages.success(request, f'{auto.nombre_visible} restaurado correctamente.')
             return redirect('configuracion_sistema')
 
-    # Precarga optimizada de oficinas activas, su personal activo y sus llaves activas
     oficinas_con_personal = Oficina.objects.filter(activo=True).prefetch_related(
         Prefetch(
             'autorizados',
@@ -1702,7 +1747,29 @@ def configuracion_sistema(request):
             queryset=Llave.objects.filter(activo=True).order_by('codigo_nfc'),
             to_attr='llaves_activas',
         ),
-    ).order_by('nombre')
+    ).order_by('piso', 'nombre')
+
+    edificios = list(
+        Edificio.objects.prefetch_related(
+            'puestoseguridad_set',
+            Prefetch('oficina_set', queryset=oficinas_con_personal),
+        ).order_by('nombre')
+    )
+
+    for edificio in edificios:
+        por_piso = {}
+        for oficina in edificio.oficina_set.all():
+            piso_limpio = (oficina.piso or '').strip()
+            clave = piso_limpio.casefold() if piso_limpio else 'zzz_sin_piso'
+            titulo_piso = f'Piso {piso_limpio}' if piso_limpio else 'Sin piso asignado'
+            if clave not in por_piso:
+                por_piso[clave] = {
+                    'titulo': titulo_piso,
+                    'oficinas': [],
+                }
+            por_piso[clave]['oficinas'].append(oficina)
+
+        edificio.grupos_piso = [por_piso[clave] for clave in sorted(por_piso.keys())]
 
     contexto = {
         'form_edificio': form_edificio,
@@ -1716,10 +1783,7 @@ def configuracion_sistema(request):
         'conductores': Autorizado.objects.filter(
             activo=True, es_chofer=True
         ).select_related('oficina').order_by('nombre_completo'),
-        'edificios': Edificio.objects.prefetch_related(
-            'puestoseguridad_set',
-            Prefetch('oficina_set', queryset=oficinas_con_personal),
-        ).order_by('nombre'),
+        'edificios': edificios,
         'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
         'maestranzas': Autorizado.objects.filter(tipo='MAESTRANZA', activo=True).order_by('nombre_completo'),
         'autos': Auto.objects.filter(activo=True).order_by('numero'),
@@ -1750,7 +1814,7 @@ def editar_autorizado(request, id):
 
 @user_passes_test(es_administrador, login_url='/')
 def editar_oficina(request, id):
-    """Edita el nombre o edificio de una oficina."""
+    """Edita el nombre, piso o edificio de una oficina."""
     registro = get_object_or_404(Oficina, id=id)
     if request.method == 'POST':
         form = OficinaForm(request.POST, instance=registro)
@@ -1787,8 +1851,26 @@ def editar_edificio(request, id):
 
 
 @user_passes_test(es_administrador, login_url='/')
+def eliminar_edificio(request, id):
+    """Elimina un edificio (requiere petición POST)."""
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+    edificio = get_object_or_404(Edificio, id=id)
+    try:
+        edificio.delete()
+    except ProtectedError:
+        messages.error(
+            request,
+            'No se puede eliminar un edificio que tiene registros protegidos asociados.',
+        )
+        return redirect('configuracion_sistema')
+    messages.success(request, 'Edificio eliminado correctamente.')
+    return redirect('configuracion_sistema')
+
+
+@user_passes_test(es_administrador, login_url='/')
 def editar_puesto(request, id):
-    """Edita el nombre, edificio o módulos habilitados de un puesto de seguridad."""
+    """Edita el nombre, edificio, edificios adicionales o módulos habilitados de un puesto de seguridad."""
     registro = get_object_or_404(PuestoSeguridad, id=id)
     if request.method == 'POST':
         form = PuestoForm(request.POST, instance=registro)
@@ -1953,3 +2035,35 @@ def eliminar_llave(request, id):
         return redirect('configuracion_sistema')
     messages.success(request, 'Llave eliminada correctamente.')
     return redirect('configuracion_sistema')
+
+@login_required(login_url='login')
+def reportar_falta_copia_llave(request, llave_id):
+    """Permite a una jefatura reportar que una llave no tiene copia en el tablero del cuarto piso."""
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
+
+    if not request.user.es_jefatura_operativa:
+        return HttpResponseForbidden(
+            'Solo las jefaturas pueden reportar llaves sin copia.'
+        )
+
+    llave = get_object_or_404(Llave, pk=llave_id, activo=True, oficina__activo=True)
+    if llave.tiene_copia:
+        messages.info(request, 'Esta llave ya figura con copia registrada.')
+        return redirect('dashboard')
+
+    motivo_extra = request.POST.get('motivo', '').strip()
+    motivo = (
+        f'Sin copia en tablero del 4.º piso: {motivo_extra}'
+        if motivo_extra
+        else 'Sin copia en tablero del 4.º piso.'
+    )
+    nombre_reportante = request.user.get_full_name().strip() or request.user.dni
+    ReporteLlave.objects.create(
+        llave=llave,
+        reportante=request.user,
+        reportante_nombre=nombre_reportante,
+        motivo=motivo,
+    )
+    messages.success(request, 'Se registró el reporte de llave sin copia.')
+    return redirect('dashboard')

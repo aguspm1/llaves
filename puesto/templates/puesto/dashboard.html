@@ -1,63 +1,8 @@
 {% extends 'puesto/base.html' %}
-{% load static %}
-{% block title %}Recepción | Control de Llaves{% endblock %}
+{% block title %}Control de llaves | Recepción{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
-
-    <nav class="sidebar">
-        <div>
-            <h2 class="logo">Seguridad</h2>
-            <div class="menu-links">
-                {% include 'puesto/_selector_puesto_sidebar.html' %}
-                {% if llaves_habilitado %}
-                <a href="{% url 'dashboard' %}" class="activo">Tablero de llaves</a>
-                {% endif %}
-                {% if bicicletero_habilitado %}
-                <a href="{% url 'bicicletero' %}">Bicicletero</a>
-                {% endif %}
-                {% if control_automotor_habilitado %}
-                <a href="{% url 'control_automotor' %}">Control Automotor</a>
-                {% endif %}
-                <div class="menu-historial">
-                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
-                        Historial
-                    </button>
-                    <div class="submenu-historial" id="submenu-historial">
-                        {% if bicicletero_habilitado %}
-                        <a href="{% url 'historial_bicicletero' %}">Bicicletero</a>
-                        {% endif %}
-                        {% if control_automotor_habilitado %}
-                        <a href="{% url 'historial_automotor' %}">Control Automotor</a>
-                        {% endif %}
-                        {% if llaves_habilitado %}
-                        <a href="{% url 'historial' %}">Retiro y entrega de llaves</a>
-                        {% endif %}
-                        {% if user.es_jefatura_operativa %}
-                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
-                        {% endif %}
-                    </div>
-                </div>
-                {% if user.es_admin %}
-                <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
-                <a href="{% url 'configuracion_sistema' %}">Configuración</a>
-                {% endif %}
-                {% if not llaves_habilitado and not bicicletero_habilitado and not control_automotor_habilitado and not user.es_jefatura_operativa and not user.es_admin %}
-                <a href="{% url 'seleccionar_puesto' %}">Seleccionar otro puesto</a>
-                {% endif %}
-            </div>
-        </div>
-        
-        <div class="sidebar-inferior">
-            <div class="usuario-info">
-                <span>{{ user.first_name }} {{ user.last_name }}</span>
-                <small>Turno: {{ user.get_turno_display }}</small>
-            </div>
-            <form action="{% url 'logout' %}" method="POST">
-                {% csrf_token %}
-                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
-            </form>
-        </div>
-    </nav>
+{% include 'puesto/_sidebar.html' with vista_activa='dashboard' titulo_sidebar='Seguridad' %}
 
     <main class="contenido-principal">
         <div class="cabecera-dashboard">
@@ -67,7 +12,20 @@
             </div>
         </div>
 
-        {% if solo_lectura_global and llaves_habilitado %}
+        {% if llaves_habilitado and operaciones_habilitadas %}
+        <div class="barra-escaner">
+            <label for="input-codigo-llave" class="sr-only" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Ingrese el código de la llave</label>
+            <input
+                type="text"
+                id="input-codigo-llave"
+                placeholder="Ingrese el código de la llave..."
+                autocomplete="off"
+                autofocus
+            >
+        </div>
+        {% endif %}
+
+        {% if solo_lectura_global %}
         <div class="aviso-solo-lectura" role="status">
             {% if user.es_admin %}
             Vista de consulta. El personal administrativo no puede entregar ni recibir llaves.
@@ -79,230 +37,328 @@
 
         {% if not llaves_habilitado %}
         <div class="aviso-solo-lectura" role="status">
-            {% if solo_lectura_global %}
-            No hay puestos con el módulo Tablero de Llaves habilitado.
-            {% else %}
-            Este puesto no tiene habilitado el módulo Tablero de Llaves.
-            {% endif %}
+            El tablero de llaves no está habilitado para este puesto.
         </div>
-        {% endif %}
-
-        {% if operaciones_habilitadas %}
-        <div class="barra-escaner">
-            <input type="text" id="input-nfc" placeholder="Ingrese el código de la llave..." autofocus>
-        </div>
-        {% endif %}
-
-        {% if llaves_habilitado %}
-        {% if vista_global_tablero %}
-        <div class="tablero-global-edificios">
-            {% for grupo_edificio in tablero_por_edificio %}
-            <section class="bloque-tablero-edificio">
-                <header class="cabecera-tablero-edificio">
-                    <div>
-                        <h3>{{ grupo_edificio.edificio.nombre }}</h3>
-                        <p>Tablero compartido por los puestos de este edificio.</p>
-                    </div>
-                    <div class="puestos-tablero-edificio">
-                        <strong>Puestos con Tablero de Llaves</strong>
-                        <div class="lista-puestos-tablero">
-                            {% for puesto in grupo_edificio.puestos %}
-                            <span class="puesto-tablero-etiqueta">{{ puesto.nombre }}</span>
-                            {% empty %}
-                            <span class="mensaje-vacio">No hay puestos con el módulo habilitado.</span>
-                            {% endfor %}
+        {% elif tablero_por_edificio %}
+            <div class="cuerpo-edificios">
+                {% for grupo in tablero_por_edificio %}
+                <section class="bloque-edificio">
+                    <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)">
+                        <span class="toggle-icon">▾</span>
+                        <div>
+                            <h4>{{ grupo.edificio.nombre }}</h4>
+                            <p style="margin: 0;">
+                                {{ grupo.disponibles|length }} disponible{{ grupo.disponibles|length|pluralize:"s" }} ·
+                                {{ grupo.en_uso|length }} en uso
+                            </p>
                         </div>
-                    </div>
-                </header>
+                    </button>
+                    <div class="contenido-edificio">
+                        {% if vista_global_tablero and grupo.puestos %}
+                        <p class="subtitulo-dashboard" style="margin-bottom: 12px;">
+                            Tablero compartido por los puestos de este edificio:
+                            {% for p in grupo.puestos %}{{ p.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                        </p>
+                        {% endif %}
 
-                <div class="tablero-grid">
-                    <section class="seccion-llaves">
-                        <h3>Disponibles ({{ grupo_edificio.disponibles|length }})</h3>
-                        <div class="grilla-tarjetas">
-                            {% regroup grupo_edificio.disponibles by oficina as disponibles_por_oficina %}
-                            {% for grupo in disponibles_por_oficina %}
-                            <div class="tarjeta-llave disponible">
-                                <h4>{{ grupo.grouper.nombre }}</h4>
-                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-                                    {% for llave in grupo.list %}
-                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
-                                    {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
-                                    <span class="badge badge-llave-reportada">Reportada</span>
-                                    {% endif %}
-                                    {% endfor %}
-                                </div>
-                                <span class="badge badge-verde">{{ grupo.list|length }} Disponible{{ grupo.list|length|pluralize }}</span>
-                            </div>
-                            {% empty %}
-                            <p class="mensaje-vacio">No hay llaves disponibles.</p>
-                            {% endfor %}
-                        </div>
-                    </section>
-
-                    <section class="seccion-llaves">
-                        <h3>En Uso ({{ grupo_edificio.en_uso|length }})</h3>
-                        <div class="grilla-tarjetas">
-                            {% regroup grupo_edificio.en_uso by oficina as en_uso_por_oficina %}
-                            {% for grupo in en_uso_por_oficina %}
-                            <div class="tarjeta-llave en-uso">
-                                <h4>{{ grupo.grouper.nombre }}</h4>
-                                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-                                    {% for llave in grupo.list %}
-                                    <div class="llave-en-uso">
-                                        <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
-                                        {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
-                                        <span class="badge badge-llave-reportada">Reportada</span>
-                                        {% endif %}
-                                        {% include 'puesto/_form_reporte_llave.html' with llave=llave %}
+                        <div class="tablero-grid">
+                            <div class="seccion-llaves">
+                                <h3>Disponibles ({{ grupo.disponibles|length }})</h3>
+                                {% if grupo.disponibles_por_piso %}
+                                    {% for grupo_piso in grupo.disponibles_por_piso %}
+                                    <div class="grupo-piso-dash">
+                                        <button type="button" class="btn-piso-dash" aria-expanded="true" onclick="toggleGrupoPiso(this)">
+                                            <span class="toggle-icon">▾</span>
+                                            <span>{{ grupo_piso.titulo }}</span>
+                                            <small>({{ grupo_piso.llaves|length }})</small>
+                                        </button>
+                                        <div class="grilla-tarjetas cuerpo-piso-dash">
+                                            {% for llave in grupo_piso.llaves %}
+                                            <div class="tarjeta-llave disponible">
+                                                <h4>{{ llave.oficina.nombre }}</h4>
+                                                <span class="codigo-nfc-pill">{{ llave.codigo_nfc }}</span>
+                                                <span class="estado-llave-pill estado-disponible">1 Disponible</span>
+                                                {% if puede_gestionar_copias or user.es_jefatura_operativa %}
+                                                    {% if llave.tiene_copia %}
+                                                    <span class="badge badge-verde">Con copia</span>
+                                                    {% else %}
+                                                    <span class="badge badge-gris">Sin copia</span>
+                                                        {% if not llave.tiene_reporte %}
+                                                        <button
+                                                            type="button"
+                                                            class="btn-secundario btn-pequeno"
+                                                            onclick="abrirModalReporteSinCopia('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
+                                                        >
+                                                            Reportar sin copia
+                                                        </button>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                            {% endfor %}
+                                        </div>
                                     </div>
                                     {% endfor %}
-                                </div>
-                                <span class="badge badge-naranja">{{ grupo.list|length }} En Uso</span>
-                            </div>
-                            {% empty %}
-                            <p class="mensaje-vacio">No hay llaves entregadas.</p>
-                            {% endfor %}
-                        </div>
-                    </section>
-                </div>
-            </section>
-            {% empty %}
-            <p class="mensaje-vacio">No hay edificios con llaves o puestos para mostrar.</p>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="tablero-grid">
-            
-            <section class="seccion-llaves">
-                <h3>Disponibles ({{ disponibles|length }})</h3>
-                <div class="grilla-tarjetas">
-                    
-                    {% regroup disponibles by oficina as disponibles_por_oficina %}
-                    
-                    {% for grupo in disponibles_por_oficina %}
-                    <div class="tarjeta-llave disponible">
-                        <h4>{{ grupo.grouper.nombre }}</h4>
-                        
-                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-                            {% for llave in grupo.list %}
-                                <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
-                                {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
-                                <span class="badge badge-llave-reportada">Reportada</span>
+                                {% else %}
+                                    <p class="mensaje-vacio">No hay llaves disponibles en este edificio.</p>
                                 {% endif %}
-                            {% endfor %}
-                        </div>
-                        
-                        <span class="badge badge-verde">{{ grupo.list|length }} Disponible{{ grupo.list|length|pluralize }}</span>
-                    </div>
-                    {% empty %}
-                    <p class="mensaje-vacio">No hay llaves disponibles.</p>
-                    {% endfor %}
-                    
-                </div>
-            </section>
+                            </div>
 
-            <section class="seccion-llaves">
-                <h3>En Uso ({{ en_uso|length }})</h3>
-                <div class="grilla-tarjetas">
-                    
-                    {% regroup en_uso by oficina as en_uso_por_oficina %}
-                    
-                    {% for grupo in en_uso_por_oficina %}
-                    <div class="tarjeta-llave en-uso">
-                        <h4>{{ grupo.grouper.nombre }}</h4>
-                        
-                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
-                            {% for llave in grupo.list %}
-                                <div class="llave-en-uso">
-                                    <span class="badge badge-gris" style="font-size: 10px;">{{ llave.codigo_nfc }}</span>
-                                    {% if llave.tiene_reporte and llave.estado == 'En Uso' %}
-                                    <span class="badge badge-llave-reportada">Reportada</span>
-                                    {% endif %}
-                                    {% include 'puesto/_form_reporte_llave.html' with llave=llave %}
-                                </div>
-                            {% endfor %}
+                            <div class="seccion-llaves">
+                                <h3>En Uso ({{ grupo.en_uso|length }})</h3>
+                                {% if grupo.en_uso_por_piso %}
+                                    {% for grupo_piso in grupo.en_uso_por_piso %}
+                                    <div class="grupo-piso-dash">
+                                        <button type="button" class="btn-piso-dash" aria-expanded="true" onclick="toggleGrupoPiso(this)">
+                                            <span class="toggle-icon">▾</span>
+                                            <span>{{ grupo_piso.titulo }}</span>
+                                            <small>({{ grupo_piso.llaves|length }})</small>
+                                        </button>
+                                        <div class="grilla-tarjetas cuerpo-piso-dash">
+                                            {% for llave in grupo_piso.llaves %}
+                                            <div class="tarjeta-llave en-uso">
+                                                <h4>{{ llave.oficina.nombre }}</h4>
+                                                <span class="codigo-nfc-pill">{{ llave.codigo_nfc }}</span>
+                                                <div class="pie-llave-en-uso">
+                                                    <span class="estado-llave-pill estado-en-uso">1 En Uso</span>
+                                                    {% if llave.tiene_reporte %}
+                                                    <span class="badge badge-llave-reportada">Reportada</span>
+                                                    {% endif %}
+                                                    {% if puede_gestionar_copias or user.es_jefatura_operativa %}
+                                                        {% if llave.tiene_copia %}
+                                                        <span class="badge badge-verde">Con copia</span>
+                                                        {% else %}
+                                                        <span class="badge badge-gris">Sin copia</span>
+                                                        {% endif %}
+                                                    {% endif %}
+                                                </div>
+                                                {% if operaciones_habilitadas and not llave.tiene_reporte %}
+                                                <button
+                                                    type="button"
+                                                    class="btn-secundario btn-pequeno"
+                                                    aria-label="Reportar llave {{ llave.codigo_nfc }}"
+                                                    onclick="abrirModalReporteLlave('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
+                                                >
+                                                    Reportar
+                                                </button>
+                                                {% endif %}
+                                                {% if puede_gestionar_copias or user.es_jefatura_operativa %}
+                                                    {% if not llave.tiene_copia and not llave.tiene_reporte %}
+                                                    <button
+                                                        type="button"
+                                                        class="btn-secundario btn-pequeno"
+                                                        onclick="abrirModalReporteSinCopia('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
+                                                    >
+                                                        Reportar sin copia
+                                                    </button>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                {% else %}
+                                    <p class="mensaje-vacio">No hay llaves en uso en este edificio.</p>
+                                {% endif %}
+                            </div>
                         </div>
-                        
-                        <span class="badge badge-naranja">{{ grupo.list|length }} En Uso</span>
                     </div>
-                    {% empty %}
-                    <p class="mensaje-vacio">No hay llaves entregadas.</p>
-                    {% endfor %}
-                    
-                </div>
-            </section>
-            
-        </div>
-
-            <div id="modal-reporte-llave" class="modal-overlay oculto">
-                <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="titulo-modal-reporte-llave">
-                    <div class="modal-cabecera">
-                        <h3 id="titulo-modal-reporte-llave">Reportar llave</h3>
-                        <button type="button" class="btn-cerrar-modal" aria-label="Cerrar">&times;</button>
-                    </div>
-                    <form id="form-reporte-llave" method="post">
-                        {% csrf_token %}
-                        <div class="modal-cuerpo">
-                            <p>Describa el motivo del reporte.</p>
-                            <label for="motivo-reporte-llave">Motivo</label>
-                            <textarea id="motivo-reporte-llave" name="motivo" rows="5" required></textarea>
-                        </div>
-                        <div class="modal-pie">
-                            <button type="button" class="btn-secundario btn-cerrar-modal">Cancelar</button>
-                            <button type="submit" class="btn-primario">Enviar reporte</button>
-                        </div>
-                    </form>
-                </div>
+                </section>
+                {% endfor %}
             </div>
+        {% else %}
+            <p class="mensaje-vacio">No hay llaves activas registradas.</p>
         {% endif %}
-        {% endif %}
+    </main>
 
-        {% if operaciones_habilitadas %}
-        <div id="modal-nfc" class="modal-overlay oculto">
+    {% if llaves_habilitado and operaciones_habilitadas %}
+    <div id="modal-operacion-nfc" class="modal-overlay oculto">
         <div class="modal-contenido">
             <div class="modal-cabecera">
-                <h3 id="modal-titulo">Retiro de Llave</h3>
-                <span id="modal-subtitulo" class="badge badge-gris">Sector</span>
+                <h3 id="titulo-modal-nfc">Operación de Llave</h3>
+                <button type="button" class="btn-cerrar-modal" onclick="cerrarModal('modal-operacion-nfc')">&times;</button>
             </div>
-            
             <div class="modal-cuerpo">
-                <p id="modal-mensaje">Ingrese el Legajo o DNI del autorizado y presione Enter.</p>
-                <input type="text" id="input-autorizado" placeholder="Ej: 12345" autocomplete="off">
-                <p id="modal-error" class="mensaje-error oculto">El legajo ingresado no existe.</p>
-                
-                <div id="datos-autorizado" class="datos-autorizado oculto">
-                    <strong id="nombre-autorizado"></strong>
-                    <span id="tipo-autorizado" class="badge badge-gris"></span>
+                <p id="detalle-llave-nfc" style="margin-bottom: 12px;"></p>
+                <div class="campo-form">
+                    <label for="input-identificador-auth">Legajo o DNI</label>
+                    <input type="text" id="input-identificador-auth" class="input-formulario" placeholder="Ingrese legajo o DNI...">
                 </div>
-            </div>
-            
-            <div class="modal-pie">
-                <button type="button" class="btn-secundario" id="btn-cancelar">Cancelar</button>
-                <button type="button" class="btn-primario" id="btn-confirmar" disabled>Confirmar</button>
+                <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                    <button type="button" id="btn-buscar-autorizado" class="btn-secundario" style="flex: 1;">Buscar persona</button>
+                    <button type="button" id="btn-confirmar-operacion" class="btn-primario" style="flex: 1;" disabled>Confirmar</button>
+                </div>
+                <div id="resultado-autorizado-nfc" class="mensaje-vacio"></div>
             </div>
         </div>
     </div>
-        {% endif %}
+    {% endif %}
 
+    {% if llaves_habilitado and operaciones_habilitadas or puede_gestionar_copias or user.es_jefatura_operativa %}
+    <div id="modal-reporte-llave" class="modal-overlay oculto">
+        <div class="modal-contenido">
+            <div class="modal-cabecera">
+                <h3 id="titulo-modal-reporte">Reportar Llave</h3>
+                <button type="button" class="btn-cerrar-modal" onclick="cerrarModal('modal-reporte-llave')">&times;</button>
+            </div>
+            <div class="modal-cuerpo">
+                <p id="detalle-reporte-llave" style="margin-bottom: 12px;"></p>
+                <form id="form-reporte-llave" method="post">
+                    {% csrf_token %}
+                    <div class="campo-form">
+                        <label for="input-motivo-reporte">Motivo del reporte</label>
+                        <textarea id="input-motivo-reporte" name="motivo" rows="3" class="input-formulario" required></textarea>
+                    </div>
+                    <div class="modal-pie">
+                        <button type="button" class="btn-secundario" onclick="cerrarModal('modal-reporte-llave')">Cancelar</button>
+                        <button type="submit" class="btn-primario">Enviar reporte</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if operaciones_habilitadas %}
-<script src="{% static 'puesto/js/escaner.js' %}?v=3"></script>
 <script>
-    const modalReporteLlave = document.getElementById('modal-reporte-llave');
-    const formularioReporteLlave = document.getElementById('form-reporte-llave');
-    const tituloReporteLlave = document.getElementById('titulo-modal-reporte-llave');
-    const motivoReporteLlave = document.getElementById('motivo-reporte-llave');
+    function toggleGrupoPiso(button) {
+        const contenedor = button.closest('.grupo-piso-dash');
+        if (!contenedor) return;
+        const colapsado = contenedor.classList.toggle('is-collapsed');
+        button.setAttribute('aria-expanded', String(!colapsado));
+    }
+</script>
+{% if llaves_habilitado and operaciones_habilitadas or puede_gestionar_copias or user.es_jefatura_operativa %}
+<script>
+    function abrirModalReporteLlave(llaveId, codigoNfc, nombreOficina) {
+        const form = document.getElementById('form-reporte-llave');
+        const titulo = document.getElementById('titulo-modal-reporte');
+        const detalle = document.getElementById('detalle-reporte-llave');
+        const motivo = document.getElementById('input-motivo-reporte');
+        if (!form || !detalle || !motivo) return;
+        if (titulo) titulo.textContent = 'Reportar Llave';
+        form.action = `/llaves/${llaveId}/reportar/`;
+        detalle.textContent = `Reportar llave ${codigoNfc} (${nombreOficina})`;
+        motivo.value = '';
+        abrirModal('modal-reporte-llave');
+        motivo.focus();
+    }
 
-    document.querySelectorAll('.btn-abrir-reporte-llave').forEach((boton) => {
-        boton.addEventListener('click', () => {
-            formularioReporteLlave.action = boton.dataset.reporteUrl;
-            tituloReporteLlave.textContent = `Reportar llave ${boton.dataset.codigo}`;
-            motivoReporteLlave.value = '';
-            modalReporteLlave.classList.remove('oculto');
-            motivoReporteLlave.focus();
+    function abrirModalReporteSinCopia(llaveId, codigoNfc, nombreOficina) {
+        const form = document.getElementById('form-reporte-llave');
+        const titulo = document.getElementById('titulo-modal-reporte');
+        const detalle = document.getElementById('detalle-reporte-llave');
+        const motivo = document.getElementById('input-motivo-reporte');
+        if (!form || !detalle || !motivo) return;
+        if (titulo) titulo.textContent = 'Reportar Falta de Copia';
+        form.action = `/llaves/${llaveId}/reportar-sin-copia/`;
+        detalle.textContent = `Reportar falta de copia en tablero del 4.º piso — Llave ${codigoNfc} (${nombreOficina})`;
+        motivo.value = 'Falta copia en tablero del 4.º piso';
+        abrirModal('modal-reporte-llave');
+        motivo.focus();
+    }
+</script>
+{% endif %}
+{% if llaves_habilitado and operaciones_habilitadas %}
+<script>
+    const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}';
+    const inputCodigoLlave = document.getElementById('input-codigo-llave');
+    const inputIdentificador = document.getElementById('input-identificador-auth');
+    const btnBuscarAutorizado = document.getElementById('btn-buscar-autorizado');
+    const btnConfirmarOperacion = document.getElementById('btn-confirmar-operacion');
+    const resultadoAutorizado = document.getElementById('resultado-autorizado-nfc');
+
+    let codigoLlaveActual = '';
+    let autorizadoSeleccionadoId = null;
+
+    function resetearEstadoModalNfc() {
+        autorizadoSeleccionadoId = null;
+        if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
+        if (resultadoAutorizado) resultadoAutorizado.textContent = '';
+        if (inputIdentificador) inputIdentificador.value = '';
+    }
+
+    async function procesarCodigoLlave(codigo) {
+        codigoLlaveActual = codigo.trim();
+        if (!codigoLlaveActual) return;
+        resetearEstadoModalNfc();
+
+        const resp = await fetch("{% url 'procesar_nfc' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrftoken,
+            },
+            body: JSON.stringify({ codigo_nfc: codigoLlaveActual }),
         });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            alert(data.mensaje || 'No se pudo procesar el código de la llave.');
+            return;
+        }
+
+        const titulo = document.getElementById('titulo-modal-nfc');
+        const detalle = document.getElementById('detalle-llave-nfc');
+        if (data.action === 'devolucion_pendiente') {
+            titulo.textContent = 'Registrar Devolución';
+            detalle.textContent = `Llave ${codigoLlaveActual} — Sector: ${data.sector} (En poder de: ${data.autorizado_previo})`;
+        } else {
+            titulo.textContent = 'Registrar Retiro';
+            detalle.textContent = `Llave ${codigoLlaveActual} — Sector: ${data.sector}`;
+        }
+        abrirModal('modal-operacion-nfc');
+        inputIdentificador?.focus();
+    }
+
+    inputCodigoLlave?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            procesarCodigoLlave(inputCodigoLlave.value);
+            inputCodigoLlave.value = '';
+        }
+    });
+
+    btnBuscarAutorizado?.addEventListener('click', async () => {
+        const identificador = (inputIdentificador?.value || '').trim();
+        if (!identificador) return;
+        const params = new URLSearchParams({
+            identificador: identificador,
+            llave: codigoLlaveActual,
+        });
+        const resp = await fetch(`{% url 'buscar_autorizado' %}?${params.toString()}`);
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            autorizadoSeleccionadoId = null;
+            btnConfirmarOperacion.disabled = true;
+            resultadoAutorizado.textContent = data.mensaje || 'No encontrado.';
+            return;
+        }
+        autorizadoSeleccionadoId = data.id;
+        btnConfirmarOperacion.disabled = false;
+        resultadoAutorizado.textContent = `${data.nombre_completo} (${data.tipo})`;
+    });
+
+    btnConfirmarOperacion?.addEventListener('click', async () => {
+        if (!codigoLlaveActual || !autorizadoSeleccionadoId) return;
+        const resp = await fetch("{% url 'confirmar_retiro' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrftoken,
+            },
+            body: JSON.stringify({
+                codigo_nfc: codigoLlaveActual,
+                autorizado_id: autorizadoSeleccionadoId,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'success') {
+            alert(data.mensaje || 'No se pudo confirmar la operación.');
+            return;
+        }
+        window.location.reload();
     });
 </script>
 {% endif %}

@@ -1,226 +1,302 @@
 from django.contrib import admin
-from django.utils.html import format_html
+from django.contrib.auth.admin import UserAdmin
+
 from .models import (
-    Autorizado, Llave, Oficina, RegistroAutomotor, RegistroBicicletero,
-    RegistroMovimiento, ReporteLlave, RevisionReporteLlave, Usuario,
+    Auto,
+    Autorizado,
+    Chofer,
+    Edificio,
+    Llave,
+    Oficina,
+    PuestoSeguridad,
+    RegistroAutomotor,
+    RegistroBicicletero,
+    RegistroMovimiento,
+    ReporteLlave,
+    RevisionReporteLlave,
+    Usuario,
 )
 
-# Registramos tus modelos para que aparezcan en el panel
-admin.site.register(Usuario)
-admin.site.register(Oficina)
-admin.site.register(Autorizado)
-admin.site.register(Llave)
+
+class RevisionReporteInline(admin.TabularInline):
+    model = RevisionReporteLlave
+    extra = 0
+    readonly_fields = ('revisor', 'revisor_nombre', 'fecha_revision', 'comentario')
 
 
-class HistorialAdmin(admin.ModelAdmin):
-    def has_module_permission(self, request):
-        return request.user.is_superuser or request.user.es_admin
+@admin.register(Usuario)
+class UsuarioAdmin(UserAdmin):
+    ordering = ('dni',)
+    list_display = (
+        'dni',
+        'first_name',
+        'last_name',
+        'legajo',
+        'nivel_jerarquico',
+        'departamento',
+        'division',
+        'turno',
+        'es_admin',
+        'is_active',
+    )
+    list_filter = (
+        'es_admin',
+        'is_active',
+        'nivel_jerarquico',
+        'departamento',
+        'division',
+        'turno',
+    )
+    search_fields = ('dni', 'legajo', 'first_name', 'last_name')
+    fieldsets = (
+        (None, {'fields': ('dni', 'password')}),
+        (
+            'Datos personales',
+            {'fields': ('first_name', 'last_name', 'email', 'legajo')},
+        ),
+        (
+            'Rol y jerarquía',
+            {
+                'fields': (
+                    'es_admin',
+                    'nivel_jerarquico',
+                    'departamento',
+                    'division',
+                    'turno',
+                )
+            },
+        ),
+        (
+            'Permisos',
+            {
+                'fields': (
+                    'is_active',
+                    'is_staff',
+                    'is_superuser',
+                    'groups',
+                    'user_permissions',
+                )
+            },
+        ),
+        ('Fechas importantes', {'fields': ('last_login', 'date_joined')}),
+    )
+    add_fieldsets = (
+        (
+            None,
+            {
+                'classes': ('wide',),
+                'fields': (
+                    'dni',
+                    'first_name',
+                    'last_name',
+                    'legajo',
+                    'nivel_jerarquico',
+                    'departamento',
+                    'division',
+                    'turno',
+                    'es_admin',
+                    'is_active',
+                    'password1',
+                    'password2',
+                ),
+            },
+        ),
+    )
 
-    def has_view_permission(self, request, obj=None):
-        return request.user.is_superuser or request.user.es_admin
 
-    def has_add_permission(self, request):
-        return request.user.is_superuser
+@admin.register(Edificio)
+class EdificioAdmin(admin.ModelAdmin):
+    list_display = ('nombre',)
+    search_fields = ('nombre',)
+    ordering = ('nombre',)
 
-    def has_change_permission(self, request, obj=None):
-        return request.user.is_superuser
 
-    def has_delete_permission(self, request, obj=None):
-        return request.user.is_superuser or request.user.es_admin
+@admin.register(Oficina)
+class OficinaAdmin(admin.ModelAdmin):
+    list_display = ('nombre', 'piso', 'edificio', 'activo')
+    list_filter = ('activo', 'edificio', 'piso')
+    search_fields = ('nombre', 'piso', 'edificio__nombre')
+    ordering = ('edificio__nombre', 'piso', 'nombre')
+
+
+@admin.register(PuestoSeguridad)
+class PuestoSeguridadAdmin(admin.ModelAdmin):
+    list_display = (
+        'nombre',
+        'edificio',
+        'modulo_llaves',
+        'modulo_bicicletero',
+        'modulo_automotor',
+    )
+    list_filter = (
+        'edificio',
+        'modulo_llaves',
+        'modulo_bicicletero',
+        'modulo_automotor',
+    )
+    search_fields = ('nombre', 'edificio__nombre')
+    ordering = ('edificio__nombre', 'nombre')
+
+
+@admin.register(Llave)
+class LlaveAdmin(admin.ModelAdmin):
+    list_display = ('codigo_nfc', 'oficina', 'edificio_nombre', 'estado', 'activo')
+    list_filter = ('estado', 'activo', 'oficina__edificio', 'oficina__piso')
+    search_fields = ('codigo_nfc', 'oficina__nombre', 'oficina__edificio__nombre')
+    ordering = ('oficina__edificio__nombre', 'oficina__nombre', 'codigo_nfc')
+
+    @admin.display(description='Edificio', ordering='oficina__edificio__nombre')
+    def edificio_nombre(self, obj):
+        return obj.oficina.edificio.nombre
+
+
+@admin.register(Autorizado)
+class AutorizadoAdmin(admin.ModelAdmin):
+    list_display = (
+        'nombre_completo',
+        'tipo',
+        'oficina',
+        'legajo',
+        'dni',
+        'es_chofer',
+        'destino_libre',
+        'activo',
+    )
+    list_filter = ('tipo', 'es_chofer', 'destino_libre', 'activo', 'oficina__edificio')
+    search_fields = ('nombre_completo', 'legajo', 'dni', 'oficina__nombre')
+    ordering = ('nombre_completo',)
 
 
 @admin.register(RegistroMovimiento)
-class RegistroMovimientoAdmin(HistorialAdmin):
+class RegistroMovimientoAdmin(admin.ModelAdmin):
     list_display = (
-        'fecha_hora_retiro', 'codigo_llave', 'sector', 'persona_retiro',
-        'legajo_retiro', 'agente_entrega_nombre', 'fecha_hora_devolucion',
-        'persona_devolucion', 'legajo_devolucion', 'agente_recibe_nombre',
+        'fecha_retiro',
+        'codigo_llave',
+        'oficina_llave',
+        'autorizado',
+        'agente_entrega',
+        'puesto_entrega',
+        'fecha_devolucion',
+        'agente_recibe',
+        'puesto_recibe',
     )
     list_filter = (
-        'fecha_retiro', 'fecha_devolucion',
-        'llave__oficina__edificio', 'llave__oficina',
+        'fecha_retiro',
+        'fecha_devolucion',
+        'llave__oficina__edificio',
+        'puesto_entrega',
     )
     search_fields = (
-        'llave__codigo_nfc', 'llave__oficina__nombre',
-        'llave__oficina__edificio__nombre',
-        'autorizado__nombre_completo', 'autorizado__legajo',
-        'autorizado__dni', 'autorizado_devolucion__nombre_completo',
-        'autorizado_devolucion__legajo',
+        'llave__codigo_nfc',
+        'llave__oficina__nombre',
+        'autorizado__nombre_completo',
+        'autorizado__legajo',
+        'agente_entrega__dni',
+        'agente_entrega__first_name',
+        'agente_entrega__last_name',
     )
-    date_hierarchy = 'fecha_retiro'
-
-    @admin.display(description='Fecha y hora de retiro', ordering='fecha_retiro')
-    def fecha_hora_retiro(self, obj):
-        return obj.fecha_retiro
+    ordering = ('-fecha_retiro',)
 
     @admin.display(description='Código de llave', ordering='llave__codigo_nfc')
     def codigo_llave(self, obj):
         return obj.llave.codigo_nfc
 
-    @admin.display(
-        description='Sector',
-        ordering='llave__oficina__nombre',
-    )
-    def sector(self, obj):
-        oficina = obj.llave.oficina
-        return format_html(
-            '{}<br><small>{}</small>',
-            oficina.nombre,
-            oficina.edificio.nombre,
-        )
-
-    @admin.display(description='Retiró')
-    def persona_retiro(self, obj):
-        nombre = obj.autorizado.nombre_completo
-        if obj.autorizado.tipo == 'MAESTRANZA':
-            return f'{nombre} (Maestranza)'
-        return nombre
-
-    @admin.display(description='Legajo de quien retiró')
-    def legajo_retiro(self, obj):
-        return obj.autorizado.legajo or 'No registrado'
-
-    @admin.display(description='Agente que entregó')
-    def agente_entrega_nombre(self, obj):
-        return obj.agente_entrega.get_full_name() if obj.agente_entrega else '—'
-
-    @admin.display(
-        description='Fecha y hora de devolución',
-        ordering='fecha_devolucion',
-    )
-    def fecha_hora_devolucion(self, obj):
-        return obj.fecha_devolucion
-
-    @admin.display(description='Devuelta por')
-    def persona_devolucion(self, obj):
-        if not obj.autorizado_devolucion:
-            return 'En uso' if not obj.fecha_devolucion else 'No registrado'
-        nombre = obj.autorizado_devolucion.nombre_completo
-        if obj.autorizado_devolucion.tipo == 'MAESTRANZA':
-            return f'{nombre} (Maestranza)'
-        return nombre
-
-    @admin.display(description='Legajo de quien devolvió')
-    def legajo_devolucion(self, obj):
-        if obj.autorizado_devolucion:
-            return obj.autorizado_devolucion.legajo or 'No registrado'
-        return '—' if not obj.fecha_devolucion else 'No registrado'
-
-    @admin.display(description='Agente que recibió')
-    def agente_recibe_nombre(self, obj):
-        return obj.agente_recibe.get_full_name() if obj.agente_recibe else '—'
+    @admin.display(description='Oficina', ordering='llave__oficina__nombre')
+    def oficina_llave(self, obj):
+        return obj.llave.oficina.nombre
 
 
 @admin.register(ReporteLlave)
-class ReporteLlaveAdmin(HistorialAdmin):
+class ReporteLlaveAdmin(admin.ModelAdmin):
     list_display = (
-        'fecha_reporte', 'reportante_nombre', 'codigo_llave', 'sector',
-        'motivo', 'estado_revision', 'fecha_cierre', 'cerrado_por',
+        'fecha_reporte',
+        'reportante_nombre',
+        'llave',
+        'motivo',
+        'fecha_cierre',
+        'cerrado_por',
+    )
+    list_filter = ('fecha_reporte', 'fecha_cierre', 'llave__oficina__edificio')
+    search_fields = (
+        'llave__codigo_nfc',
+        'reportante_nombre',
+        'motivo',
         'motivo_cierre',
     )
-    list_filter = (
-        'fecha_reporte', 'fecha_cierre',
-        'llave__oficina__edificio', 'llave__oficina',
-    )
-    search_fields = (
-        'reportante_nombre', 'llave__codigo_nfc',
-        'llave__oficina__nombre', 'llave__oficina__edificio__nombre',
-        'motivo', 'revisiones__revisor_nombre',
-        'revisiones__comentario', 'motivo_cierre',
-    )
-    date_hierarchy = 'fecha_reporte'
-
-    @admin.display(description='Seguimiento')
-    def estado_revision(self, obj):
-        return 'Visto' if obj.revisiones.exists() else 'Pendiente'
-
-    @admin.display(description='Código de llave', ordering='llave__codigo_nfc')
-    def codigo_llave(self, obj):
-        return obj.llave.codigo_nfc
-
-    @admin.display(
-        description='Sector',
-        ordering='llave__oficina__nombre',
-    )
-    def sector(self, obj):
-        oficina = obj.llave.oficina
-        return format_html(
-            '{}<br><small>{}</small>',
-            oficina.nombre,
-            oficina.edificio.nombre,
-        )
-
-
-@admin.register(RevisionReporteLlave)
-class RevisionReporteLlaveAdmin(HistorialAdmin):
-    list_display = (
-        'fecha_revision', 'reporte', 'revisor_nombre', 'comentario',
-    )
-    list_filter = ('fecha_revision',)
-    search_fields = (
-        'revisor_nombre', 'comentario', 'reporte__llave__codigo_nfc',
-        'reporte__motivo',
-    )
-    date_hierarchy = 'fecha_revision'
+    ordering = ('-fecha_reporte',)
+    inlines = [RevisionReporteInline]
 
 
 @admin.register(RegistroBicicletero)
-class RegistroBicicleteroAdmin(HistorialAdmin):
+class RegistroBicicleteroAdmin(admin.ModelAdmin):
     list_display = (
-        'fecha_entrega', 'numero', 'persona_retiro', 'dni_entrega',
-        'personal_sector_entrega', 'agente_entrega_nombre',
-        'fecha_devolucion', 'persona_devolucion', 'dni_devolucion',
-        'personal_sector_devolucion', 'agente_recibe_nombre',
+        'fecha_entrega',
+        'numero',
+        'nombre_entrega',
+        'apellido_entrega',
+        'dni_entrega',
+        'es_personal_entrega',
+        'sector_entrega',
+        'fecha_devolucion',
+        'agente_recibe',
     )
-    list_filter = ('numero', 'fecha_entrega', 'fecha_devolucion')
+    list_filter = (
+        'numero',
+        'es_personal_entrega',
+        'fecha_entrega',
+        'fecha_devolucion',
+        'puesto_entrega',
+    )
     search_fields = (
-        'nombre_entrega', 'apellido_entrega', 'dni_entrega',
-        'nombre_devolucion', 'apellido_devolucion', 'dni_devolucion',
+        'nombre_entrega',
+        'apellido_entrega',
+        'dni_entrega',
+        'sector_entrega',
     )
-    date_hierarchy = 'fecha_entrega'
+    ordering = ('-fecha_entrega',)
 
-    @admin.display(description='Quién retiró')
-    def persona_retiro(self, obj):
-        return f'{obj.nombre_entrega} {obj.apellido_entrega}'.strip()
 
-    @admin.display(description='Personal / sector')
-    def personal_sector_entrega(self, obj):
-        if obj.es_personal_entrega:
-            return f'Sí — {obj.sector_entrega}' if obj.sector_entrega else 'Sí'
-        return 'No'
+@admin.register(Auto)
+class AutoAdmin(admin.ModelAdmin):
+    list_display = ('numero', 'marca', 'modelo', 'patente', 'activo')
+    list_filter = ('activo', 'marca')
+    search_fields = ('marca', 'modelo', 'patente')
+    ordering = ('numero',)
 
-    @admin.display(description='Agente que entregó')
-    def agente_entrega_nombre(self, obj):
-        return obj.agente_entrega.get_full_name() if obj.agente_entrega else '—'
 
-    @admin.display(description='Quién devolvió')
-    def persona_devolucion(self, obj):
-        nombre = f'{obj.nombre_devolucion} {obj.apellido_devolucion}'.strip()
-        return nombre or 'No registrado'
-
-    @admin.display(description='Personal / sector')
-    def personal_sector_devolucion(self, obj):
-        if obj.es_personal_devolucion is True:
-            return f'Sí — {obj.sector_devolucion}' if obj.sector_devolucion else 'Sí'
-        if obj.es_personal_devolucion is False:
-            return 'No'
-        return '—'
-
-    @admin.display(description='Agente que recibió')
-    def agente_recibe_nombre(self, obj):
-        return obj.agente_recibe.get_full_name() if obj.agente_recibe else '—'
+@admin.register(Chofer)
+class ChoferAdmin(admin.ModelAdmin):
+    list_display = ('nombre_completo', 'autorizado', 'destino_libre', 'activo')
+    list_filter = ('destino_libre', 'activo')
+    search_fields = ('nombre_completo', 'autorizado__legajo', 'autorizado__dni')
+    ordering = ('nombre_completo',)
 
 
 @admin.register(RegistroAutomotor)
-class RegistroAutomotorAdmin(HistorialAdmin):
+class RegistroAutomotorAdmin(admin.ModelAdmin):
     list_display = (
-        'fecha_salida', 'auto', 'chofer_salida', 'destino',
-        'fecha_devolucion', 'chofer_devolucion', 'llave_devuelta',
+        'fecha_salida',
+        'auto',
+        'chofer_salida',
+        'destino',
+        'agente_entrega',
+        'fecha_devolucion',
+        'chofer_devolucion',
+        'llave_devuelta',
+        'agente_recibe',
     )
-    list_filter = ('auto', 'llave_devuelta', 'fecha_salida', 'fecha_devolucion')
+    list_filter = (
+        'llave_devuelta',
+        'fecha_salida',
+        'fecha_devolucion',
+        'auto',
+        'puesto_entrega',
+    )
     search_fields = (
-        'auto__marca', 'auto__modelo', 'auto__patente',
+        'auto__marca',
+        'auto__modelo',
+        'auto__patente',
         'chofer_salida__nombre_completo',
-        'chofer_devolucion__nombre_completo', 'destino',
+        'destino',
     )
-    date_hierarchy = 'fecha_salida'
+    ordering = ('-fecha_salida',)

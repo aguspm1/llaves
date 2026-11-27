@@ -1,0 +1,53 @@
+<nav class="sidebar">
+    <div>
+        <h2 class="logo">{{ titulo_sidebar|default:"Recepción" }}</h2>
+        <div class="menu-links">
+            {% include 'puesto/_selector_puesto_sidebar.html' %}
+            {% if llaves_habilitado %}
+            <a href="{% url 'dashboard' %}" {% if vista_activa == 'dashboard' %}class="activo"{% endif %}>Tablero de llaves</a>
+            {% endif %}
+            {% if bicicletero_habilitado %}
+            <a href="{% url 'bicicletero' %}" {% if vista_activa == 'bicicletero' %}class="activo"{% endif %}>Bicicletero</a>
+            {% endif %}
+            {% if control_automotor_habilitado %}
+            <a href="{% url 'control_automotor' %}" {% if vista_activa == 'control_automotor' %}class="activo"{% endif %}>Control Automotor</a>
+            {% endif %}
+            <div class="menu-historial">
+                <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
+                    Historial
+                </button>
+                <div class="submenu-historial" id="submenu-historial">
+                    {% if bicicletero_habilitado %}
+                    <a href="{% url 'historial_bicicletero' %}" {% if vista_activa == 'historial_bicicletero' %}class="activo"{% endif %}>Bicicletero</a>
+                    {% endif %}
+                    {% if control_automotor_habilitado %}
+                    <a href="{% url 'historial_automotor' %}" {% if vista_activa == 'historial_automotor' %}class="activo"{% endif %}>Control Automotor</a>
+                    {% endif %}
+                    {% if llaves_habilitado %}
+                    <a href="{% url 'historial' %}" {% if vista_activa == 'historial' %}class="activo"{% endif %}>Retiro y entrega de llaves</a>
+                    {% endif %}
+                    {% if user.es_jefatura_operativa %}
+                    <a href="{% url 'historial_reportes_llaves' %}" {% if vista_activa == 'historial_reportes_llaves' %}class="activo"{% endif %}>Reportes de llaves</a>
+                    {% endif %}
+                </div>
+            </div>
+            {% if user.es_admin %}
+            <a href="{% url 'registrar_usuario' %}">Personal de seguridad</a>
+            <a href="{% url 'configuracion_sistema' %}">Configuración</a>
+            {% endif %}
+            {% if not llaves_habilitado and not bicicletero_habilitado and not control_automotor_habilitado and not user.es_jefatura_operativa and not user.es_admin %}
+            <a href="{% url 'seleccionar_puesto' %}">Seleccionar otro puesto</a>
+            {% endif %}
+        </div>
+    </div>
+    <div class="sidebar-inferior">
+        <div class="usuario-info">
+            <span>{{ user.first_name }} {{ user.last_name }}</span>
+            <small>Turno: {{ user.get_turno_display|default:"Sin turno asignado" }}</small>
+        </div>
+        <form action="{% url 'logout' %}" method="POST">
+            {% csrf_token %}
+            <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
+        </form>
+    </div>
+</nav>
