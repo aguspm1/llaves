@@ -5,7 +5,7 @@
     <div class="tarjeta-form" style="width: 100%; max-width: 450px;">
         <h3>{{ titulo }}</h3>
         {% if titulo == 'Editar Autorizado' %}
-        <p style="margin-bottom: 16px; color: #64748b; font-size: 14px;"><strong>Regla vigente:</strong> el personal de oficina debe estar asociado a una oficina concreta; la maestranza no necesita oficina y puede operar en todas las oficinas.</p>
+        <p style="margin-bottom: 16px; color: #64748b; font-size: 14px;"><strong>Acceso a llaves:</strong> el personal de oficina puede quedar sin asignación; en ese caso no tendrá restricción por oficina, aunque sigue aplicando la cobertura del puesto. La maestranza también tiene acceso global.</p>
         {% endif %}
         {% if titulo == 'Editar Usuario' %}
         <p style="margin-bottom: 16px; color: #64748b; font-size: 14px;">El DNI se usa para ingresar y también es la contraseña. El legajo es solo identificatorio.</p>
@@ -15,8 +15,20 @@
             {% csrf_token %}
             {% for field in form %}
                 <div class="campo-form">
+                    {% if field.name == 'oficina' %}
+                    <label for="buscar-oficina">{{ field.label }}</label>
+                    <div class="buscador-oficina">
+                        <input type="search" id="buscar-oficina" class="input-formulario" placeholder="Buscar por nombre, piso o edificio..." autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="resultados-busqueda-oficina">
+                        <div id="resultados-busqueda-oficina" class="resultados-oficina" role="listbox" hidden></div>
+                        <div id="oficina-seleccionada" class="oficina-seleccionada" aria-live="polite"></div>
+                        <button type="button" id="limpiar-oficina" class="limpiar-oficina" hidden>Quitar oficina asignada</button>
+                        <small id="resultado-busqueda-oficina" class="ayuda-form" aria-live="polite"></small>
+                        <div class="selector-oficina-original">{{ field }}</div>
+                    </div>
+                    {% else %}
                     {{ field.label_tag }}
                     {{ field }}
+                    {% endif %}
                     {% if field.help_text %}<small class="ayuda-form">{{ field.help_text }}</small>{% endif %}
                     {% if field.errors %}
                         <span class="error" style="color: #dc2626; font-size: 13px; margin-top: 4px; display: block;">{{ field.errors|striptags }}</span>

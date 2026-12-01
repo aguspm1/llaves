@@ -1,0 +1,216 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Actas de hallazgo | Recepción{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+    {% include 'puesto/_sidebar.html' with vista_activa='actas_hallazgo' titulo_sidebar='Seguridad' %}
+
+    <main class="contenido-principal pagina-actas-hallazgo">
+        <header class="cabecera-pagina">
+            <div>
+                <h2>Actas de hallazgo</h2>
+                <p class="subtitulo-pagina">
+                    Registro y seguimiento de objetos encontrados.
+                    El vencimiento se calcula a los dos meses de su resguardo.
+                </p>
+            </div>
+        </header>
+
+        {% if es_agente %}
+        <section class="tarjeta-form formulario-acta-hallazgo">
+            <h3>Registrar un objeto hallado</h3>
+            <p class="subtitulo-seccion">
+                Completá la información del objeto y el lugar donde lo encontraste.
+                La jefatura recibirá el acta para gestionar su entrega a Administración.
+            </p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="registrar">
+                {% for field in formulario %}
+                <div class="campo-form">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                    <div class="errores-campo">{{ field.errors }}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn-primario">Registrar hallazgo</button>
+            </form>
+        </section>
+        {% endif %}
+
+        <section class="tarjeta-form busqueda-actas-hallazgo">
+            <h3>Buscar objetos vigentes</h3>
+            <p class="subtitulo-seccion">
+                Buscá por descripción o lugar. Por defecto aparecen objetos recibidos por Administración
+                o resguardados que todavía no fueron entregados ni vencieron.
+            </p>
+            <form method="get" class="form-busqueda-actas">
+                <div class="campo-form">
+                    <label for="busqueda-acta">Objeto o lugar</label>
+                    <input
+                        id="busqueda-acta"
+                        type="search"
+                        name="q"
+                        value="{{ termino_busqueda }}"
+                        class="input-formulario"
+                        placeholder="Por ejemplo: bufanda"
+                        required
+                    >
+                </div>
+                <label class="opcion-historial-actas">
+                    <input type="checkbox" name="historial" value="1" {% if incluir_historial %}checked{% endif %}>
+                    Incluir actas pendientes, vencidas o entregadas
+                </label>
+                <button type="submit" class="btn-primario">Buscar actas</button>
+                {% if termino_busqueda %}
+                <a class="btn-secundario" href="{% url 'actas_hallazgo' %}">Limpiar búsqueda</a>
+                {% endif %}
+            </form>
+        </section>
+
+        {% if termino_busqueda or jefatura or administracion %}
+        {% if termino_busqueda %}
+        <p class="subtitulo-pagina resultados-busqueda-actas">
+            {% if incluir_historial %}
+            {{ actas.paginator.count }} actas encontradas en el historial para “{{ termino_busqueda }}”.
+            {% else %}
+            {{ actas.paginator.count }} actas vigentes encontradas para “{{ termino_busqueda }}”.
+            {% endif %}
+        </p>
+        {% elif jefatura %}
+        <h3 class="titulo-lista-actas">Actas pendientes de entrega a Administración</h3>
+        {% elif administracion %}
+        <h3 class="titulo-lista-actas">Actas recibidas pendientes de gestión</h3>
+        {% endif %}
+
+        <section class="lista-actas-hallazgo" aria-label="Actas registradas">
+            {% for acta in actas %}
+            <article class="tarjeta-acta-hallazgo">
+                <header class="cabecera-acta-hallazgo">
+                    <div>
+                        <span class="estado-acta estado-acta-{{ acta.estado|lower }}">
+                            {{ acta.get_estado_display }}
+                        </span>
+                        {% if acta.estado == 'RESGUARDADO' and acta.vencida %}
+                        <span class="estado-acta estado-acta-vencida">Acta vencida</span>
+                        {% endif %}
+                        <h3>Acta N.º {{ acta }}</h3>
+                        <div class="datos-acta-hallazgo">
+                            <span>Hallazgo: {{ acta.fecha_hallazgo|date:"d/m/Y H:i" }}</span>
+                            <span>Agente: {{ acta.agente_nombre }}</span>
+                            {% if acta.agente_legajo %}<span>Legajo: {{ acta.agente_legajo }}</span>{% endif %}
+                            {% if acta.agente_turno %}<span>Turno: {{ acta.agente_turno }}</span>{% endif %}
+                        </div>
+                    </div>
+                    <div class="ubicacion-acta-hallazgo">
+                        <span>Lugar del hallazgo</span>
+                        <strong>{{ acta.lugar }}</strong>
+                    </div>
+                </header>
+
+                <section class="detalle-acta-hallazgo">
+                    <h4>Descripción del objeto</h4>
+                    <p>{{ acta.descripcion }}</p>
+                </section>
+
+                <section class="seguimiento-acta-hallazgo">
+                    {% if acta.fecha_entrega_administracion %}
+                    <p>
+                        <strong>Recibido por Administración:</strong>
+                        {{ acta.fecha_entrega_administracion|date:"d/m/Y H:i" }}
+                        {% if acta.entregado_administracion_por %}
+                            — {{ acta.entregado_administracion_por.get_full_name }}
+                        {% endif %}
+                    </p>
+                    {% endif %}
+                    {% if acta.fecha_resguardo %}
+                    <p>
+                        <strong>Resguardado:</strong> {{ acta.fecha_resguardo|date:"d/m/Y H:i" }}
+                        · Vence el {{ acta.fecha_vencimiento|date:"d/m/Y" }}
+                    </p>
+                    {% endif %}
+                    {% if acta.fecha_entrega_objeto %}
+                    <p>
+                        <strong>Entregado:</strong> {{ acta.fecha_entrega_objeto|date:"d/m/Y H:i" }}
+                        a {{ acta.receptor_nombre }} (DNI {{ acta.receptor_dni }})
+                    </p>
+                    {% endif %}
+                </section>
+
+                <footer class="acciones-acta-hallazgo">
+                    {% if jefatura and acta.estado == 'PENDIENTE_ENTREGA' %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="entregar_administracion">
+                        <input type="hidden" name="acta_id" value="{{ acta.id }}">
+                        <button type="submit" class="btn-primario">
+                            Confirmar entrega a Administración
+                        </button>
+                    </form>
+                    {% endif %}
+
+                    {% if administracion and acta.estado != 'PENDIENTE_ENTREGA' %}
+                    <a class="btn-secundario" href="{% url 'acta_hallazgo_pdf' acta.id %}" target="_blank" rel="noopener">
+                        Generar / imprimir PDF
+                    </a>
+                    {% endif %}
+
+                    {% if administracion and acta.estado == 'ENTREGADO_ADMIN' %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="resguardar">
+                        <input type="hidden" name="acta_id" value="{{ acta.id }}">
+                        <button type="submit" class="btn-primario">Marcar objeto resguardado</button>
+                    </form>
+                    {% endif %}
+
+                    {% if administracion and acta.estado == 'ENTREGADO_ADMIN' or administracion and acta.estado == 'RESGUARDADO' %}
+                    <form method="post" class="form-entrega-acta">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="entregar_objeto">
+                        <input type="hidden" name="acta_id" value="{{ acta.id }}">
+                        <div class="datos-entrega-acta">
+                            <label for="receptor-nombre-{{ acta.id }}">Nombre y apellido de quien retira</label>
+                            <input id="receptor-nombre-{{ acta.id }}" name="receptor_nombre" maxlength="150" required>
+                            <label for="receptor-dni-{{ acta.id }}">DNI de quien retira</label>
+                            <input id="receptor-dni-{{ acta.id }}" name="receptor_dni" maxlength="20" required>
+                        </div>
+                        <button type="submit" class="btn-secundario">Registrar entrega del objeto</button>
+                    </form>
+                    {% endif %}
+                </footer>
+            </article>
+            {% empty %}
+            <div class="mensaje-vacio mensaje-vacio-actas">
+                {% if termino_busqueda %}
+                {% if incluir_historial %}
+                No se encontraron actas que coincidan con la búsqueda.
+                {% else %}
+                No se encontraron objetos vigentes que coincidan con la búsqueda.
+                {% endif %}
+                {% elif jefatura %}
+                No hay actas pendientes de entrega a Administración.
+                {% elif administracion %}
+                No hay actas recibidas pendientes de gestión.
+                {% endif %}
+            </div>
+            {% endfor %}
+        </section>
+
+        {% if actas.has_other_pages %}
+        <nav class="paginacion" aria-label="Paginación de actas de hallazgo">
+            {% if actas.has_previous %}
+            <a class="btn-secundario" href="?q={{ termino_busqueda|urlencode }}{% if incluir_historial %}&historial=1{% endif %}&page={{ actas.previous_page_number }}">Anterior</a>
+            {% endif %}
+            <span>Página {{ actas.number }} de {{ actas.paginator.num_pages }}</span>
+            {% if actas.has_next %}
+            <a class="btn-secundario" href="?q={{ termino_busqueda|urlencode }}{% if incluir_historial %}&historial=1{% endif %}&page={{ actas.next_page_number }}">Siguiente</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+        {% else %}
+
+        {% endif %}
+    </main>
+{% endblock %}

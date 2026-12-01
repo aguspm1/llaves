@@ -3,6 +3,7 @@ from django.db.models import Q
 
 from .models import (
     Auto,
+    ActaHallazgo,
     Autorizado,
     Chofer,
     Edificio,
@@ -148,6 +149,13 @@ class AutorizadoForm(forms.ModelForm):
             'es_chofer': 'También está habilitado como chofer',
             'destino_libre': 'Puede viajar con destino libre',
         }
+        help_texts = {
+            'oficina': (
+                'Opcional para personal de oficina. Si no se asigna una oficina, '
+                'no tendrá restricción por oficina; sigue aplicando la cobertura '
+                'del puesto de guardia.'
+            ),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -170,10 +178,6 @@ class AutorizadoForm(forms.ModelForm):
         dni = cleaned_data.get('dni')
 
         if tipo == 'PERSONAL':
-            if not oficina:
-                self.add_error(
-                    'oficina', 'Seleccione la oficina a la que pertenece.'
-                )
             if not legajo:
                 self.add_error(
                     'legajo', 'El legajo es obligatorio para el personal.'
@@ -203,7 +207,13 @@ class AutorizadoForm(forms.ModelForm):
         return cleaned_data
 
     def save(self, commit=True):
-        autorizado = super().save(commit=commit)
+        autorizado = super().save(commit=False)
+        autorizado.acceso_todas_las_oficinas = (
+            autorizado.tipo == 'PERSONAL' and autorizado.oficina is None
+        )
+        if commit:
+            autorizado.save()
+            self.save_m2m()
         if not commit:
             return autorizado
 
@@ -445,3 +455,45 @@ class LlaveForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
+
+
+class ActaHallazgoForm(forms.ModelForm):
+    class Meta:
+        model = ActaHallazgo
+        fields = ['fecha_hallazgo', 'descripcion', 'lugar']
+        labels = {
+            'fecha_hallazgo': 'Fecha y hora en que se encontró',
+            'descripcion': 'Descripción del objeto',
+            'lugar': 'Lugar donde se encontró',
+        }
+        widgets = {
+            'fecha_hallazgo': forms.DateTimeInput(
+                attrs={'type': 'datetime-local'},
+                format='%Y-%m-%dT%H:%M',
+            ),
+            'descripcion': forms.Textarea(attrs={'rows': 4}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['fecha_hallazgo'].input_formats = ['%Y-%m-%dT%H:%M']
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+
+class EntregaObjetoHallazgoForm(forms.Form):
+    receptor_nombre = forms.CharField(
+        max_length=150, label='Nombre y apellido de quien retira'
+    )
+    receptor_dni = forms.CharField(max_length=20, label='DNI de quien retira')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+    def clean_receptor_nombre(self):
+        return self.cleaned_data['receptor_nombre'].strip()
+
+    def clean_receptor_dni(self):
+        return self.cleaned_data['receptor_dni'].strip()

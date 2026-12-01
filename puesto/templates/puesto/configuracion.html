@@ -2,9 +2,10 @@
 {% block title %}Configuración | Panel de Control{% endblock %}
 {% block body_class %}{% endblock %}
 {% block content %}
-    <main class="contenido-principal container">
-        <header class="cabecera-pagina">
+    <main class="contenido-principal container pagina-configuracion">
+        <header class="cabecera-pagina cabecera-configuracion">
             <div>
+                <span class="etiqueta-configuracion">Administración del sistema</span>
                 <h2>Panel de Configuración</h2>
                 <p class="subtitulo-pagina">Gestión centralizada de infraestructura y personal.</p>
             </div>
@@ -17,6 +18,7 @@
                 <div class="cabecera-tabla-acciones">
                     <div>
                         <h3>Edificios y Puestos</h3>
+                        <p class="subtitulo-seccion-config">Administrá la cobertura, las oficinas y los puestos de cada edificio.</p>
                     </div>
                     <div class="acciones-card">
                         <button class="btn-primario" onclick="abrirModal('modal-edificio')">+ Edificio</button>
@@ -25,19 +27,19 @@
                 <div class="cuerpo-edificios">
                     {% for edificio in edificios %}
                     <section class="bloque-edificio">
-                        <div style="display: flex; align-items: center; background: linear-gradient(90deg, #f8fafc 0%, #f1f5f9 100%);">
-                            <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)" style="background: none; flex: 1;">
+                        <div class="cabecera-edificio-config">
+                            <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)">
                                 <span class="toggle-icon">▾</span>
                                 <div>
                                     <h4>{{ edificio.nombre }}</h4>
-                                    <p style="margin: 0;">{{ edificio.puestoseguridad_set.all|length }} puestos · {{ edificio.oficina_set.all|length }} oficinas</p>
+                                    <p class="resumen-edificio-config">{{ edificio.puestos_en_edificio|length }} puestos · {{ edificio.oficina_set.all|length }} oficinas</p>
                                 </div>
                             </button>
-                            <div style="padding-right: 16px; display: flex; align-items: center; gap: 12px;">
+                            <div class="acciones-edificio-config">
                                 <button class="btn-primario btn-pequeno" onclick="abrirModalOficina('{{ edificio.id }}', '{{ edificio.nombre|escapejs }}')">+ Oficina</button>
                                 <button class="btn-secundario btn-pequeno" onclick="abrirModalPuesto('{{ edificio.id }}', '{{ edificio.nombre|escapejs }}')">+ Puesto</button>
-                                <a href="{% url 'editar_edificio' edificio.id %}" class="link-accion" style="margin: 0;">Editar</a>
-                                <form method="post" action="{% url 'eliminar_edificio' edificio.id %}" style="display: inline;" onsubmit="return confirm('¿Eliminar este edificio? Se eliminarán también sus puestos y oficinas asociados.');">
+                                <a href="{% url 'editar_edificio' edificio.id %}" class="link-accion">Editar</a>
+                                <form method="post" action="{% url 'eliminar_edificio' edificio.id %}" class="form-accion-config" onsubmit="return confirm('¿Eliminar este edificio? Se eliminarán también sus puestos y oficinas asociados.');">
                                     {% csrf_token %}
                                     <button type="submit" class="link-peligro">Eliminar</button>
                                 </form>
@@ -47,11 +49,17 @@
                             
                             <div class="subseccion-edificio">
                                 <h5>Puestos</h5>
-                                {% if edificio.puestoseguridad_set.all %}
+                                {% if edificio.puestos_en_edificio %}
                                     <div class="lista-puestos">
-                                        {% for puesto in edificio.puestoseguridad_set.all %}
-                                            <span class="chip-puesto">
+                                        {% for vinculacion in edificio.puestos_en_edificio %}
+                                            {% with puesto=vinculacion.puesto %}
+                                            <span class="chip-puesto {% if vinculacion.compartido %}chip-puesto-compartido{% endif %}">
                                                 <span>{{ puesto.nombre }}</span>
+                                                {% if vinculacion.compartido %}
+                                                <small class="badge-puesto-relacion badge-puesto-compartido">Compartido · principal en {{ puesto.edificio.nombre }}</small>
+                                                {% else %}
+                                                <small class="badge-puesto-relacion badge-puesto-principal">Puesto principal</small>
+                                                {% endif %}
                                                 <span class="chip-modulos">
                                                     {% if puesto.modulo_llaves %}<small>Llaves</small>{% endif %}
                                                     {% if puesto.modulo_bicicletero %}<small>Bicicletero</small>{% endif %}
@@ -59,11 +67,14 @@
                                                     {% if not puesto.modulo_llaves and not puesto.modulo_bicicletero and not puesto.modulo_automotor %}<small>Sin módulos</small>{% endif %}
                                                 </span>
                                                 <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
+                                                {% if not vinculacion.compartido %}
                                                 <form method="post" action="{% url 'eliminar_puesto' puesto.id %}" style="display: inline;" onsubmit="return confirm('¿Eliminar Puesto?');">
                                                     {% csrf_token %}
                                                     <button type="submit" class="link-peligro chip-link" style="margin-left:4px;">Eliminar</button>
                                                 </form>
+                                                {% endif %}
                                             </span>
+                                            {% endwith %}
                                         {% endfor %}
                                     </div>
                                 {% else %}<p class="mensaje-vacio">Sin puestos registrados.</p>{% endif %}
@@ -75,14 +86,14 @@
                                     <div class="cuerpo-edificios">
                                         {% for grupo_piso in edificio.grupos_piso %}
                                         <section class="bloque-edificio is-collapsed">
-                                            <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f8fafc;">
+                                            <button class="btn-toggle-edificio cabecera-piso-config" type="button" aria-expanded="false" onclick="toggleEdificio(this)">
                                                 <span class="toggle-icon">▾</span>
                                                 <div>
                                                     <h4>{{ grupo_piso.titulo }}</h4>
-                                                    <p style="margin: 0;">{{ grupo_piso.oficinas|length }} oficina{% if grupo_piso.oficinas|length != 1 %}s{% endif %}</p>
+                                                    <p class="resumen-piso-config">{{ grupo_piso.oficinas|length }} oficina{% if grupo_piso.oficinas|length != 1 %}s{% endif %}</p>
                                                 </div>
                                             </button>
-                                            <div class="contenido-edificio" style="padding-top: 12px;">
+                                            <div class="contenido-edificio contenido-piso-config">
                                                 {% for oficina in grupo_piso.oficinas %}
                                                 <article class="card-oficina is-collapsed">
                                                     <div class="card-oficina-header">
@@ -176,31 +187,31 @@
                 </div>
             </section>
 
-            <section class="bloque-edificio is-collapsed" style="margin-top: 8px;">
-                <button class="btn-toggle-edificio" type="button" aria-expanded="false" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+            <section class="bloque-edificio is-collapsed seccion-extra-configuracion">
+                <button class="btn-toggle-edificio cabecera-seccion-config" type="button" aria-expanded="false" onclick="toggleEdificio(this)">
                     <span class="toggle-icon">▾</span>
                     <div>
-                        <h4 style="color: #475569;">Personal de Maestranza </h4>
-                        <p style="margin: 0;">{{ maestranzas|length }} personas registradas con acceso global</p>
+                        <h4>Personal de Maestranza</h4>
+                        <p class="resumen-seccion-config">{{ maestranzas|length }} personas registradas con acceso global</p>
                     </div>
                 </button>
                 <div class="contenido-edificio">
-                    <div class="subseccion-edificio" style="padding-top: 16px;">
-                        <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+                    <div class="subseccion-edificio contenido-extra-config">
+                        <div class="acciones-maestranza-config">
                             <button class="btn-primario btn-pequeno" onclick="abrirModalMaestranza()">+ Nueva Maestranza</button>
                         </div>
-                        <div class="bloque-card" style="background: white;">
+                        <div class="bloque-card lista-maestranza-config">
                             {% if maestranzas %}
                                 <ul>
                                     {% for persona in maestranzas %}
-                                    <li style="padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
+                                    <li>
                                         <div>
-                                            <strong>{{ persona.nombre_completo }}</strong> <span style="margin-left: 10px;">Legajo: {{ persona.legajo }}</span>
+                                            <strong>{{ persona.nombre_completo }}</strong> <span class="legajo-maestranza-config">Legajo: {{ persona.legajo }}</span>
                                             {% if persona.es_chofer %}
                                             <span>Chofer{% if persona.destino_libre %} — destino libre{% endif %}</span>
                                             {% endif %}
                                         </div>
-                                        <div style="display: flex; gap: 12px;">
+                                        <div class="acciones-personal-config">
                                             <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
                                             <form method="post" action="{% url 'eliminar_autorizado' persona.id %}" onsubmit="return confirm('¿Eliminar a este usuario definitivamente?');">
                                                 {% csrf_token %}
@@ -218,16 +229,100 @@
                 </div>
             </section>
 
-            <section class="bloque-edificio {% if not form_auto.errors %}is-collapsed{% endif %}" style="margin-top: 8px;">
-                <button class="btn-toggle-edificio" type="button" aria-expanded="{% if form_auto.errors %}true{% else %}false{% endif %}" onclick="toggleEdificio(this)" style="background: #f1f5f9;">
+            <section class="bloque-edificio is-collapsed seccion-extra-configuracion">
+                <button class="btn-toggle-edificio cabecera-seccion-config" type="button" aria-expanded="false" onclick="toggleEdificio(this)">
                     <span class="toggle-icon">▾</span>
                     <div>
-                        <h4 style="color: #475569;">Control Automotor</h4>
-                        <p style="margin: 0;">{{ autos|length }} autos · {{ conductores|length }} choferes habilitados</p>
+                        <h4>Personal sin oficina</h4>
+                        <p class="resumen-seccion-config">{{ personal_sin_oficina|length }} personas registradas</p>
                     </div>
                 </button>
                 <div class="contenido-edificio">
-                    <div class="subseccion-edificio" style="padding-top: 16px;">
+                    <div class="subseccion-edificio contenido-extra-config">
+                        <div class="acciones-maestranza-config">
+                            <button class="btn-primario btn-pequeno" onclick="abrirModalPersonalSinOficina()">+ Nueva persona sin oficina</button>
+                        </div>
+                        <div class="bloque-card lista-personal-sin-oficina-config">
+                            {% if personal_sin_oficina %}
+                            <ul>
+                                {% for persona in personal_sin_oficina %}
+                                <li>
+                                    <div>
+                                        <strong>{{ persona.nombre_completo }}</strong>
+                                        <span class="configuracion-chofer-legajo">Legajo: {{ persona.legajo|default:"No registrado" }}</span>
+                                        {% if persona.acceso_todas_las_oficinas %}
+                                        <span class="badge-acceso-personal">Sin restricción por oficina</span>
+                                        {% else %}
+                                        <span class="badge-acceso-personal badge-acceso-pendiente">Sin acceso global: revisar asignación</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="acciones-personal-config">
+                                        <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                        <form method="post" action="{% url 'eliminar_autorizado' persona.id %}" onsubmit="return confirm('¿Eliminar esta persona?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="link-peligro">Eliminar</button>
+                                        </form>
+                                    </div>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <p class="mensaje-vacio">No hay personal de oficina sin asignación.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bloque-edificio is-collapsed seccion-extra-configuracion">
+                <button class="btn-toggle-edificio cabecera-seccion-config" type="button" aria-expanded="false" onclick="toggleEdificio(this)">
+                    <span class="toggle-icon">▾</span>
+                    <div>
+                        <h4>Choferes habilitados</h4>
+                        <p class="resumen-seccion-config">{{ conductores|length }} personas habilitadas</p>
+                    </div>
+                </button>
+                <div class="contenido-edificio">
+                    <div class="subseccion-edificio contenido-extra-config">
+                        <div class="bloque-card lista-choferes-config">
+                            {% if conductores %}
+                            <ul>
+                                {% for persona in conductores %}
+                                <li>
+                                    <div>
+                                        <strong>{{ persona.nombre_completo }}</strong>
+                                        <span class="configuracion-chofer-legajo">Legajo: {{ persona.legajo|default:"No registrado" }}</span>
+                                        <span>{{ persona.get_tipo_display }}{% if persona.oficina %} — {{ persona.oficina.nombre }}{% endif %}</span>
+                                        <span>{% if persona.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</span>
+                                    </div>
+                                    <div class="acciones-personal-config">
+                                        <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
+                                        <form method="post" action="{% url 'archivar_autorizado' persona.id %}" onsubmit="return confirm('¿Archivar este chofer?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="link-peligro">Archivar</button>
+                                        </form>
+                                    </div>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <p class="mensaje-vacio">Todavía no hay personas habilitadas como choferes.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bloque-edificio seccion-extra-configuracion {% if not form_auto.errors %}is-collapsed{% endif %}">
+                <button class="btn-toggle-edificio cabecera-seccion-config" type="button" aria-expanded="{% if form_auto.errors %}true{% else %}false{% endif %}" onclick="toggleEdificio(this)">
+                    <span class="toggle-icon">▾</span>
+                    <div>
+                        <h4>Control Automotor</h4>
+                        <p class="resumen-seccion-config">{{ autos|length }} autos</p>
+                    </div>
+                </button>
+                <div class="contenido-edificio">
+                    <div class="subseccion-edificio contenido-extra-config">
                         <h5>Autos</h5>
                         <form method="post" class="form-auto-automotor">
                             {% csrf_token %}
@@ -293,35 +388,6 @@
                             </div>
                         </div>
                         {% endif %}
-                    </div>
-
-                    <div class="subseccion-edificio">
-                        <h5>Choferes habilitados</h5>
-                        <div class="bloque-card" style="background: white;">
-                            {% if conductores %}
-                            <ul>
-                                {% for persona in conductores %}
-                                <li>
-                                    <div>
-                                        <strong>{{ persona.nombre_completo }}</strong>
-                                        <span class="configuracion-chofer-legajo">Legajo: {{ persona.legajo|default:"No registrado" }}</span>
-                                        <span>{{ persona.get_tipo_display }}{% if persona.oficina %} — {{ persona.oficina.nombre }}{% endif %}</span>
-                                        <span>{% if persona.destino_libre %}Destino libre{% else %}Debe indicar destino{% endif %}</span>
-                                    </div>
-                                    <div style="display: flex; gap: 12px;">
-                                        <a href="{% url 'editar_autorizado' persona.id %}" class="link-accion">Editar</a>
-                                        <form method="post" action="{% url 'archivar_autorizado' persona.id %}" onsubmit="return confirm('¿Archivar este chofer?');">
-                                            {% csrf_token %}
-                                            <button type="submit" class="link-peligro">Archivar</button>
-                                        </form>
-                                    </div>
-                                </li>
-                                {% endfor %}
-                            </ul>
-                            {% else %}
-                            <p class="mensaje-vacio">Todavía no hay personas habilitadas como choferes.</p>
-                            {% endif %}
-                        </div>
                     </div>
                 </div>
             </section>
@@ -476,6 +542,24 @@
             document.getElementById('oficina-display-auth').textContent = 'Agregando a Oficina: ' + oficinaNombre;
             document.getElementById('titulo-modal-autorizado').textContent = 'Nuevo Personal / Contratado';
             
+            const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            Array.from(selectTipo.options).forEach(opt => {
+                opt.style.display = (opt.value === 'MAESTRANZA') ? 'none' : 'block';
+            });
+            selectTipo.value = 'PERSONAL';
+            ajustarCamposAutorizado();
+            abrirModal('modal-autorizado');
+        }
+
+        function abrirModalPersonalSinOficina() {
+            document.querySelector('#modal-autorizado form').reset();
+            document.querySelector('#modal-autorizado #id_oficina').value = '';
+            document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
+            document.getElementById('oficina-display-auth').textContent =
+                'Sin oficina asignada, no tendrá restricción por oficina. Sigue aplicando la cobertura del puesto.';
+            document.getElementById('titulo-modal-autorizado').textContent =
+                'Nuevo Personal sin oficina';
+
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
             Array.from(selectTipo.options).forEach(opt => {
                 opt.style.display = (opt.value === 'MAESTRANZA') ? 'none' : 'block';

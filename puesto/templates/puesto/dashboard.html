@@ -80,18 +80,9 @@
                                                 <span class="estado-llave-pill estado-disponible">1 Disponible</span>
                                                 {% if puede_gestionar_copias or user.es_jefatura_operativa %}
                                                     {% if llave.tiene_copia %}
-                                                    <span class="badge badge-verde">Con copia</span>
+                                                    <span class="badge badge-verde">Copia 4.º piso: sí</span>
                                                     {% else %}
-                                                    <span class="badge badge-gris">Sin copia</span>
-                                                        {% if not llave.tiene_reporte %}
-                                                        <button
-                                                            type="button"
-                                                            class="btn-secundario btn-pequeno"
-                                                            onclick="abrirModalReporteSinCopia('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
-                                                        >
-                                                            Reportar sin copia
-                                                        </button>
-                                                        {% endif %}
+                                                    <span class="badge badge-gris">Copia 4.º piso: no</span>
                                                     {% endif %}
                                                 {% endif %}
                                             </div>
@@ -122,13 +113,13 @@
                                                 <div class="pie-llave-en-uso">
                                                     <span class="estado-llave-pill estado-en-uso">1 En Uso</span>
                                                     {% if llave.tiene_reporte %}
-                                                    <span class="badge badge-llave-reportada">Reportada</span>
+                                                    <span class="badge badge-incidente-abierto">Incidente abierto</span>
                                                     {% endif %}
                                                     {% if puede_gestionar_copias or user.es_jefatura_operativa %}
                                                         {% if llave.tiene_copia %}
-                                                        <span class="badge badge-verde">Con copia</span>
+                                                        <span class="badge badge-verde">Copia 4.º piso: sí</span>
                                                         {% else %}
-                                                        <span class="badge badge-gris">Sin copia</span>
+                                                        <span class="badge badge-gris">Copia 4.º piso: no</span>
                                                         {% endif %}
                                                     {% endif %}
                                                 </div>
@@ -136,22 +127,11 @@
                                                 <button
                                                     type="button"
                                                     class="btn-secundario btn-pequeno"
-                                                    aria-label="Reportar llave {{ llave.codigo_nfc }}"
+                                                    aria-label="Reportar incidente de llave {{ llave.codigo_nfc }}"
                                                     onclick="abrirModalReporteLlave('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
                                                 >
-                                                    Reportar
+                                                    Reportar incidente
                                                 </button>
-                                                {% endif %}
-                                                {% if puede_gestionar_copias or user.es_jefatura_operativa %}
-                                                    {% if not llave.tiene_copia and not llave.tiene_reporte %}
-                                                    <button
-                                                        type="button"
-                                                        class="btn-secundario btn-pequeno"
-                                                        onclick="abrirModalReporteSinCopia('{{ llave.id }}', '{{ llave.codigo_nfc|escapejs }}', '{{ llave.oficina.nombre|escapejs }}')"
-                                                    >
-                                                        Reportar sin copia
-                                                    </button>
-                                                    {% endif %}
                                                 {% endif %}
                                             </div>
                                             {% endfor %}
@@ -195,11 +175,11 @@
     </div>
     {% endif %}
 
-    {% if llaves_habilitado and operaciones_habilitadas or puede_gestionar_copias or user.es_jefatura_operativa %}
+    {% if llaves_habilitado and operaciones_habilitadas %}
     <div id="modal-reporte-llave" class="modal-overlay oculto">
         <div class="modal-contenido">
             <div class="modal-cabecera">
-                <h3 id="titulo-modal-reporte">Reportar Llave</h3>
+                <h3 id="titulo-modal-reporte">Reportar incidente de llave</h3>
                 <button type="button" class="btn-cerrar-modal" onclick="cerrarModal('modal-reporte-llave')">&times;</button>
             </div>
             <div class="modal-cuerpo">
@@ -207,12 +187,12 @@
                 <form id="form-reporte-llave" method="post">
                     {% csrf_token %}
                     <div class="campo-form">
-                        <label for="input-motivo-reporte">Motivo del reporte</label>
-                        <textarea id="input-motivo-reporte" name="motivo" rows="3" class="input-formulario" required></textarea>
+                        <label for="input-motivo-reporte">¿Qué ocurrió con la llave?</label>
+                        <textarea id="input-motivo-reporte" name="motivo" rows="3" class="input-formulario" placeholder="Describí el incidente, por ejemplo si se perdió o no fue devuelta..." required></textarea>
                     </div>
                     <div class="modal-pie">
                         <button type="button" class="btn-secundario" onclick="cerrarModal('modal-reporte-llave')">Cancelar</button>
-                        <button type="submit" class="btn-primario">Enviar reporte</button>
+                        <button type="submit" class="btn-primario">Enviar incidente</button>
                     </div>
                 </form>
             </div>
@@ -230,7 +210,7 @@
         button.setAttribute('aria-expanded', String(!colapsado));
     }
 </script>
-{% if llaves_habilitado and operaciones_habilitadas or puede_gestionar_copias or user.es_jefatura_operativa %}
+{% if llaves_habilitado and operaciones_habilitadas %}
 <script>
     function abrirModalReporteLlave(llaveId, codigoNfc, nombreOficina) {
         const form = document.getElementById('form-reporte-llave');
@@ -238,24 +218,10 @@
         const detalle = document.getElementById('detalle-reporte-llave');
         const motivo = document.getElementById('input-motivo-reporte');
         if (!form || !detalle || !motivo) return;
-        if (titulo) titulo.textContent = 'Reportar Llave';
+        if (titulo) titulo.textContent = 'Reportar incidente de llave';
         form.action = `/llaves/${llaveId}/reportar/`;
-        detalle.textContent = `Reportar llave ${codigoNfc} (${nombreOficina})`;
+        detalle.textContent = `Incidente de la llave ${codigoNfc} — ${nombreOficina}`;
         motivo.value = '';
-        abrirModal('modal-reporte-llave');
-        motivo.focus();
-    }
-
-    function abrirModalReporteSinCopia(llaveId, codigoNfc, nombreOficina) {
-        const form = document.getElementById('form-reporte-llave');
-        const titulo = document.getElementById('titulo-modal-reporte');
-        const detalle = document.getElementById('detalle-reporte-llave');
-        const motivo = document.getElementById('input-motivo-reporte');
-        if (!form || !detalle || !motivo) return;
-        if (titulo) titulo.textContent = 'Reportar Falta de Copia';
-        form.action = `/llaves/${llaveId}/reportar-sin-copia/`;
-        detalle.textContent = `Reportar falta de copia en tablero del 4.º piso — Llave ${codigoNfc} (${nombreOficina})`;
-        motivo.value = 'Falta copia en tablero del 4.º piso';
         abrirModal('modal-reporte-llave');
         motivo.focus();
     }
@@ -337,7 +303,11 @@
         }
         autorizadoSeleccionadoId = data.id;
         btnConfirmarOperacion.disabled = false;
-        resultadoAutorizado.textContent = `${data.nombre_completo} (${data.tipo})`;
+        const accesoGlobal = data.acceso_todas_las_oficinas
+            ? ' — Sin restricción por oficina'
+            : '';
+        resultadoAutorizado.textContent =
+            `${data.nombre_completo} (${data.tipo})${accesoGlobal}`;
     });
 
     btnConfirmarOperacion?.addEventListener('click', async () => {

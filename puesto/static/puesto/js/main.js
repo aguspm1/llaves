@@ -139,6 +139,166 @@
         ajustarCampos();
     }
 
+    function setupOfficeSearch() {
+        const searchInput = document.getElementById('buscar-oficina');
+        const officeSelect = document.getElementById('id_oficina');
+        const searchContainer = searchInput ? searchInput.closest('.buscador-oficina') : null;
+        const resultsList = document.getElementById('resultados-busqueda-oficina');
+        const selectedOffice = document.getElementById('oficina-seleccionada');
+        const clearButton = document.getElementById('limpiar-oficina');
+        const resultMessage = document.getElementById('resultado-busqueda-oficina');
+        if (
+            !searchInput || !officeSelect || !searchContainer || !resultsList
+            || !selectedOffice || !clearButton || !resultMessage
+        ) return;
+
+        const options = Array.from(officeSelect.options)
+            .filter(option => option.value)
+            .map(option => ({
+                value: option.value,
+                label: option.textContent.trim(),
+            }));
+        const normalize = value => value
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLocaleLowerCase('es');
+        let activeIndex = -1;
+
+        function closeResults() {
+            resultsList.hidden = true;
+            activeIndex = -1;
+            searchInput.setAttribute('aria-expanded', 'false');
+            searchInput.removeAttribute('aria-activedescendant');
+        }
+
+        function updateSelection() {
+            const selected = options.find(option => option.value === officeSelect.value);
+            selectedOffice.textContent = selected
+                ? `Oficina asignada: ${selected.label}`
+                : 'Sin oficina asignada.';
+            clearButton.hidden = !selected;
+        }
+
+        function selectOffice(option) {
+            officeSelect.value = option.value;
+            officeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            searchInput.value = '';
+            updateSelection();
+            resultMessage.textContent = `Oficina seleccionada: ${option.label}.`;
+            closeResults();
+            searchInput.focus();
+        }
+
+        function showResults() {
+            const query = normalize(searchInput.value.trim());
+            const matches = options.filter(option =>
+                normalize(option.label).includes(query)
+            );
+            const visibleMatches = matches.slice(0, 30);
+            resultsList.replaceChildren();
+            activeIndex = -1;
+            searchInput.removeAttribute('aria-activedescendant');
+
+            visibleMatches.forEach((option, index) => {
+                const result = document.createElement('button');
+                result.type = 'button';
+                result.id = `resultado-oficina-${index}`;
+                result.className = 'opcion-oficina';
+                result.setAttribute('role', 'option');
+                result.setAttribute(
+                    'aria-selected',
+                    String(option.value === officeSelect.value)
+                );
+                result.tabIndex = -1;
+                result.textContent = option.label;
+                result.addEventListener('pointerdown', event => {
+                    event.preventDefault();
+                });
+                result.addEventListener('click', () => selectOffice(option));
+                resultsList.appendChild(result);
+            });
+
+            if (!visibleMatches.length) {
+                closeResults();
+                resultMessage.textContent = 'No se encontraron oficinas.';
+                return;
+            }
+
+            resultsList.hidden = false;
+            searchInput.setAttribute('aria-expanded', 'true');
+            resultMessage.textContent = matches.length > visibleMatches.length
+                ? `Mostrando ${visibleMatches.length} de ${matches.length} oficinas; escribí para acotar la búsqueda.`
+                : `${matches.length} oficina${matches.length === 1 ? '' : 's'} encontrada${matches.length === 1 ? '' : 's'}.`;
+        }
+
+        function activateResult(index) {
+            const results = resultsList.querySelectorAll('[role="option"]');
+            if (!results.length) return;
+            activeIndex = Math.max(0, Math.min(index, results.length - 1));
+            results.forEach((result, resultIndex) => {
+                result.classList.toggle('is-activa', resultIndex === activeIndex);
+            });
+            searchInput.setAttribute(
+                'aria-activedescendant',
+                results[activeIndex].id
+            );
+        }
+
+        officeSelect.closest('.selector-oficina-original').hidden = true;
+        updateSelection();
+
+        searchInput.addEventListener('input', showResults);
+        searchInput.addEventListener('keydown', event => {
+            const resultCount = resultsList.querySelectorAll('[role="option"]').length;
+            if (event.key === 'ArrowDown' && resultCount) {
+                event.preventDefault();
+                activateResult(activeIndex + 1);
+            } else if (event.key === 'ArrowUp' && resultCount) {
+                event.preventDefault();
+                activateResult(activeIndex < 0 ? resultCount - 1 : activeIndex - 1);
+            } else if (event.key === 'Enter' && activeIndex >= 0) {
+                event.preventDefault();
+                resultsList.querySelectorAll('[role="option"]')[activeIndex].click();
+            } else if (event.key === 'Escape') {
+                closeResults();
+                searchInput.value = '';
+            }
+        });
+        clearButton.addEventListener('click', () => {
+            officeSelect.value = '';
+            officeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            searchInput.value = '';
+            updateSelection();
+            closeResults();
+            resultMessage.textContent = 'La oficina quedó sin asignar.';
+            searchInput.focus();
+        });
+        searchContainer.closest('form').addEventListener('submit', event => {
+            if (searchInput.value.trim()) {
+                event.preventDefault();
+                resultMessage.textContent = 'Elegí una oficina de los resultados o borrá la búsqueda antes de guardar.';
+                searchInput.focus();
+            }
+        });
+        document.addEventListener('pointerdown', event => {
+            if (!searchContainer.contains(event.target)) closeResults();
+        });
+    }
+
+    function setupReportActionPanels() {
+        document.querySelectorAll('.acciones-reporte-llave').forEach(group => {
+            const panels = group.querySelectorAll('.panel-accion-reporte');
+            panels.forEach(panel => {
+                panel.addEventListener('toggle', () => {
+                    if (!panel.open) return;
+                    panels.forEach(otherPanel => {
+                        if (otherPanel !== panel) otherPanel.open = false;
+                    });
+                });
+            });
+        });
+    }
+
     // Process queued open-modal markers present as elements with id open-modal-marker
     function processOpenModalMarkers() {
         document.querySelectorAll('#open-modal-marker').forEach(marker => {
@@ -163,6 +323,8 @@
         setupModalOverlays();
         setupTabs();
         setupRoleLogic();
+        setupOfficeSearch();
+        setupReportActionPanels();
         processOpenModalMarkers();
     });
 

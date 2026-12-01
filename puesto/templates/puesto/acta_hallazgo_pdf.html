@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <style>
+        @page { size: A4; margin: 1.5cm; }
+        body { font-family: Helvetica, Arial, sans-serif; color: #172033; font-size: 11pt; }
+        h1 { margin: 0; text-align: center; font-size: 17pt; }
+        h2 { margin: 5px 0 18px; text-align: center; font-size: 11pt; font-weight: normal; }
+        .institucion { margin-bottom: 4px; text-align: center; font-size: 9pt; }
+        .numero { margin: 0 0 14px; text-align: right; font-size: 12pt; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+        td, th { border: 1px solid #536174; padding: 8px; vertical-align: top; }
+        th { width: 27%; text-align: left; background: #f0f3f7; }
+        .alto { height: 66px; }
+        .firmas { margin-top: 40px; }
+        .firmas td { height: 55px; border: 0; border-top: 1px solid #536174; text-align: center; }
+        .constancia { margin-top: 15px; }
+        .aclaracion { color: #465368; font-size: 9pt; }
+    </style>
+</head>
+<body>
+    <p class="institucion">BIBLIOTECA DEL CONGRESO DE LA NACIÓN · DIRECCIÓN DE SEGURIDAD</p>
+    <h1>ACTA DE HALLAZGO</h1>
+    <h2>Registro y constancia de recepción / entrega de objeto encontrado</h2>
+    <p class="numero">N.º {{ acta }} </p>
+
+    <table>
+        <tr>
+            <th>Fecha y hora del hallazgo</th>
+            <td>{{ acta.fecha_hallazgo|date:"d/m/Y H:i" }}</td>
+        </tr>
+        <tr>
+            <th>Agente que encontró el objeto</th>
+            <td>{{ acta.agente_nombre }}</td>
+        </tr>
+        <tr>
+            <th>Legajo / turno</th>
+            <td>{{ acta.agente_legajo|default:"—" }} / {{ acta.agente_turno|default:"—" }}</td>
+        </tr>
+        <tr>
+            <th>Lugar donde se encontró</th>
+            <td>{{ acta.lugar }}</td>
+        </tr>
+        <tr>
+            <th>Descripción del objeto</th>
+            <td class="alto">{{ acta.descripcion|linebreaksbr }}</td>
+        </tr>
+        <tr>
+            <th>Recepción por Administración</th>
+            <td>
+                {% if acta.fecha_entrega_administracion %}
+                    {{ acta.fecha_entrega_administracion|date:"d/m/Y H:i" }}
+                    {% if acta.entregado_administracion_por %} — {{ acta.entregado_administracion_por.get_full_name }}{% endif %}
+                {% else %}
+                    Fecha: ____________________ &nbsp;&nbsp; Recibido por: ____________________
+                {% endif %}
+            </td>
+        </tr>
+        <tr>
+            <th>Estado del objeto</th>
+            <td>{{ acta.get_estado_display }}</td>
+        </tr>
+    </table>
+
+    <table class="constancia">
+        <tr>
+            <th>Persona que retira</th>
+            <td>
+                {% if acta.receptor_nombre %}
+                    {{ acta.receptor_nombre }} — DNI {{ acta.receptor_dni }}
+                {% else %}
+                    Nombre y apellido: __________________________________ &nbsp; DNI: __________________
+                {% endif %}
+            </td>
+        </tr>
+        <tr>
+            <th>Fecha de entrega</th>
+            <td>
+                {% if acta.fecha_entrega_objeto %}
+                    {{ acta.fecha_entrega_objeto|date:"d/m/Y H:i" }}
+                {% else %}
+                    ____ / ____ / ________ &nbsp;&nbsp; Hora: __________
+                {% endif %}
+            </td>
+        </tr>
+    </table>
+
+    <p class="aclaracion">
+        Declaro haber recibido el objeto descripto en la presente acta.
+        La firma de recepción se completa al momento de la entrega.
+    </p>
+
+</body>
+</html>

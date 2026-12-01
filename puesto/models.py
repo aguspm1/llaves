@@ -1,6 +1,17 @@
+import calendar
+
 from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.utils import timezone
+
+
+def desplazar_fecha_meses(fecha, meses):
+    mes_total = fecha.month - 1 + meses
+    anio = fecha.year + mes_total // 12
+    mes = mes_total % 12 + 1
+    dia = min(fecha.day, calendar.monthrange(anio, mes)[1])
+    return fecha.replace(year=anio, month=mes, day=dia)
+
 
 # --- 1. CONFIGURACIÓN DE ROLES Y EDIFICIOS ---
 class Edificio(models.Model):
@@ -151,8 +162,9 @@ class Autorizado(models.Model):
     oficina = models.ForeignKey(
         Oficina, on_delete=models.SET_NULL, null=True, blank=True,
         related_name='autorizados',
-        help_text='Oficina a la que pertenece (requerido para Personal de Oficina).'
+        help_text='Oficina a la que pertenece; opcional para Personal de Oficina.'
     )
+    acceso_todas_las_oficinas = models.BooleanField(default=False)
     legajo = models.CharField(max_length=50, unique=True, null=True, blank=True)
     dni = models.CharField(max_length=20, null=True, blank=True)
     es_chofer = models.BooleanField(default=False)
@@ -168,6 +180,10 @@ class Autorizado(models.Model):
     @property
     def es_contratado(self):
         return self.tipo == 'EXTERNO'
+
+    @property
+    def puede_acceder_todas_las_oficinas(self):
+        return self.tipo == 'MAESTRANZA' or self.acceso_todas_las_oficinas
 
 # --- 5. AUDITORÍA (Aquí queda registrado todo) ---
 class RegistroMovimiento(models.Model):
@@ -233,6 +249,83 @@ class RevisionReporteLlave(models.Model):
         ordering = ['fecha_revision']
         verbose_name = 'revisión de reporte de llave'
         verbose_name_plural = 'revisiones de reportes de llaves'
+
+
+class ActaHallazgo(models.Model):
+    ESTADO_PENDIENTE = 'PENDIENTE_ENTREGA'
+    ESTADO_ENTREGADO_ADMIN = 'ENTREGADO_ADMIN'
+    ESTADO_RESGUARDADO = 'RESGUARDADO'
+    ESTADO_ENTREGADO = 'ENTREGADO'
+    ESTADO_CHOICES = [
+        (ESTADO_PENDIENTE, 'Pendiente de entrega a Div. Administrativa'),
+        (ESTADO_ENTREGADO_ADMIN, 'Entregado a Div. Administrativa'),
+        (ESTADO_RESGUARDADO, 'Objeto resguardado'),
+        (ESTADO_ENTREGADO, 'Objeto entregado'),
+    ]
+
+    numero = models.PositiveIntegerField()
+    anio = models.PositiveSmallIntegerField()
+    fecha_hallazgo = models.DateTimeField(default=timezone.now)
+    agente = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actas_hallazgo',
+    )
+    agente_nombre = models.CharField(max_length=150)
+    agente_legajo = models.CharField(max_length=50, blank=True)
+    agente_turno = models.CharField(max_length=30, blank=True)
+    descripcion = models.TextField()
+    lugar = models.CharField(max_length=250)
+    estado = models.CharField(
+        max_length=24, choices=ESTADO_CHOICES, default=ESTADO_PENDIENTE
+    )
+    fecha_entrega_administracion = models.DateTimeField(null=True, blank=True)
+    entregado_administracion_por = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actas_hallazgo_recibidas_por_jefatura',
+    )
+    fecha_resguardo = models.DateTimeField(null=True, blank=True)
+    resguardado_por = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actas_hallazgo_resguardadas',
+    )
+    fecha_entrega_objeto = models.DateTimeField(null=True, blank=True)
+    entregado_por = models.ForeignKey(
+        Usuario, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actas_hallazgo_entregadas',
+    )
+    receptor_nombre = models.CharField(max_length=150, blank=True)
+    receptor_dni = models.CharField(max_length=20, blank=True)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-anio', '-numero']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['anio', 'numero'],
+                name='acta_hallazgo_numero_anual_unico',
+            ),
+        ]
+        verbose_name = 'acta de hallazgo'
+        verbose_name_plural = 'actas de hallazgo'
+
+    def __str__(self):
+        return f'{self.numero:04d}/{self.anio}'
+
+    @property
+    def fecha_vencimiento(self):
+        if not self.fecha_resguardo:
+            return None
+        fecha = timezone.localtime(self.fecha_resguardo).date()
+        return desplazar_fecha_meses(fecha, 2)
+
+    @property
+    def vencida(self):
+        fecha_vencimiento = self.fecha_vencimiento
+        return bool(
+            self.estado == self.ESTADO_RESGUARDADO
+            and fecha_vencimiento
+            and timezone.localdate() >= fecha_vencimiento
+        )
 
 
 class RegistroBicicletero(models.Model):

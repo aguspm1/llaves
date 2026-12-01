@@ -13,6 +13,14 @@
             <a href="{% url 'control_automotor' %}" {% if vista_activa == 'control_automotor' %}class="activo"{% endif %}>Control Automotor</a>
             {% endif %}
             <div class="menu-historial">
+                <button class="menu-historial-toggle" type="button" aria-expanded="{% if vista_activa == 'actas_hallazgo' %}true{% else %}false{% endif %}" aria-controls="submenu-actas">
+                    Actas
+                </button>
+                <div class="submenu-historial" id="submenu-actas" {% if vista_activa != 'actas_hallazgo' %}hidden{% endif %}>
+                    <a href="{% url 'actas_hallazgo' %}" {% if vista_activa == 'actas_hallazgo' %}class="activo"{% endif %}>Acta de hallazgo</a>
+                </div>
+            </div>
+            <div class="menu-historial">
                 <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
                     Historial
                 </button>
@@ -27,7 +35,7 @@
                     <a href="{% url 'historial' %}" {% if vista_activa == 'historial' %}class="activo"{% endif %}>Retiro y entrega de llaves</a>
                     {% endif %}
                     {% if user.es_jefatura_operativa %}
-                    <a href="{% url 'historial_reportes_llaves' %}" {% if vista_activa == 'historial_reportes_llaves' %}class="activo"{% endif %}>Reportes de llaves</a>
+                    <a href="{% url 'historial_reportes_llaves' %}" {% if vista_activa == 'historial_reportes_llaves' %}class="activo"{% endif %}>Historial de incidentes</a>
                     {% endif %}
                 </div>
             </div>

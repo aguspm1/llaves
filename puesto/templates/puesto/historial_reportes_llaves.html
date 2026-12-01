@@ -1,5 +1,5 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Historial de reportes de llaves | Recepción{% endblock %}
+{% block title %}Historial de incidentes de llaves | Recepción{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
 {% include 'puesto/_sidebar.html' with vista_activa='historial_reportes_llaves' %}
@@ -7,18 +7,18 @@
     <main class="contenido-principal">
         <header class="cabecera-pagina">
             <div>
-                <h2>Historial de reportes de llaves</h2>
-                <p class="subtitulo-pagina">Reportes cerrados y su seguimiento completo.</p>
+                <h2>Historial de incidentes de llaves</h2>
+                <p class="subtitulo-pagina">Incidentes cerrados y su seguimiento completo.</p>
             </div>
-            <a href="{% url 'reportes_llaves' %}" class="btn-secundario">Volver a reportes abiertos</a>
+            <a href="{% url 'reportes_llaves' %}" class="btn-secundario">Volver a incidentes abiertos</a>
         </header>
 
         <section class="contenedor-tabla contenedor-reportes-llaves">
             <table class="tabla-reportes-llave">
                 <thead>
                     <tr>
-                        <th>Fecha y hora del reporte</th>
-                        <th>Generado por</th>
+                        <th>Fecha y hora del incidente</th>
+                        <th>Informado por</th>
                         <th>Código de llave</th>
                         <th>Sector (oficina / edificio)</th>
                         <th>Qué pasó</th>

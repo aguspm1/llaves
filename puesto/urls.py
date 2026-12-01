@@ -48,6 +48,12 @@ urlpatterns = [
         views.historial_reportes_llaves,
         name='historial_reportes_llaves',
     ),
+    path('actas/hallazgo/', views.actas_hallazgo, name='actas_hallazgo'),
+    path(
+        'actas/hallazgo/<int:acta_id>/pdf/',
+        views.acta_hallazgo_pdf,
+        name='acta_hallazgo_pdf',
+    ),
     
     # Gestión de Usuarios (Admin)
     path('registrar-usuario/', views.registrar_usuario, name='registrar_usuario'),
@@ -81,7 +87,6 @@ urlpatterns = [
     path('configuracion/llave/archivar/<int:llave_id>/', views.archivar_llave, name='archivar_llave'),
     path('configuracion/edificio/editar/<int:id>/', views.editar_edificio, name='editar_edificio'),
     path('configuracion/edificio/eliminar/<int:id>/', views.eliminar_edificio, name='eliminar_edificio'),
-    path('llaves/<int:llave_id>/reportar-sin-copia/',views.reportar_falta_copia_llave,name='reportar_falta_copia_llave',),
 
 
     ]   

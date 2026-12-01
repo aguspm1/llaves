@@ -1,4 +1,4 @@
-from datetime import datetime, timezone as datetime_timezone
+from datetime import datetime, timedelta, timezone as datetime_timezone
 from io import BytesIO
 import json
 from unittest.mock import patch
@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 
 from .forms import AutorizadoForm, RegistroUsuarioForm
 from .models import (
+    ActaHallazgo,
     Auto,
     Autorizado,
     Chofer,
@@ -623,6 +624,120 @@ class PruebasApiNfcYGeneralTests(TestCase):
         })
         self.assertTrue(contratado.is_valid(), contratado.errors)
         self.assertIsNone(contratado.cleaned_data['legajo'])
+
+
+class PersonalSinOficinaTests(TestCase):
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user(
+            dni='personal-sin-oficina-agente',
+            first_name='Agente',
+            last_name='Puesto',
+            password='personal-sin-oficina-agente',
+        )
+        edificio = Edificio.objects.create(nombre='Edificio Personal Global')
+        self.oficina_asignada = Oficina.objects.create(
+            nombre='Oficina Asignada Global', edificio=edificio
+        )
+        self.oficina_destino = Oficina.objects.create(
+            nombre='Oficina Destino Global', edificio=edificio
+        )
+        self.llave = Llave.objects.create(
+            codigo_nfc='NFC-PERSONAL-SIN-OFICINA',
+            oficina=self.oficina_destino,
+        )
+        puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto Personal Global',
+            edificio=edificio,
+            modulo_llaves=True,
+        )
+        self.client.force_login(self.usuario)
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
+
+    def test_personal_sin_oficina_puede_retirar_llaves_de_cualquier_oficina(self):
+        formulario = AutorizadoForm(data={
+            'nombre_completo': 'Personal sin oficina',
+            'tipo': 'PERSONAL',
+            'oficina': '',
+            'legajo': 'PSO-001',
+            'dni': '',
+        })
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+
+        autorizado = formulario.save()
+        self.assertIsNone(autorizado.oficina)
+        self.assertTrue(autorizado.acceso_todas_las_oficinas)
+
+        busqueda = self.client.get(reverse('buscar_autorizado'), {
+            'identificador': autorizado.legajo,
+            'llave': self.llave.codigo_nfc,
+        })
+        self.assertEqual(busqueda.json()['status'], 'success')
+        self.assertTrue(busqueda.json()['acceso_todas_las_oficinas'])
+
+        confirmacion = self.client.post(
+            reverse('confirmar_retiro'),
+            data=json.dumps({
+                'codigo_nfc': self.llave.codigo_nfc,
+                'autorizado_id': autorizado.id,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(confirmacion.json()['status'], 'success')
+        self.assertEqual(
+            RegistroMovimiento.objects.get(llave=self.llave).autorizado,
+            autorizado,
+        )
+
+    def test_personal_sin_oficina_y_sin_permiso_explicitamente_otorgado_es_rechazado(self):
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Personal sin permiso global',
+            tipo='PERSONAL',
+            legajo='PSO-002',
+        )
+
+        busqueda = self.client.get(reverse('buscar_autorizado'), {
+            'identificador': autorizado.legajo,
+            'llave': self.llave.codigo_nfc,
+        })
+        self.assertEqual(busqueda.json()['status'], 'error')
+
+        confirmacion = self.client.post(
+            reverse('confirmar_retiro'),
+            data=json.dumps({
+                'codigo_nfc': self.llave.codigo_nfc,
+                'autorizado_id': autorizado.id,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(confirmacion.json()['status'], 'error')
+        self.assertFalse(RegistroMovimiento.objects.exists())
+
+    def test_personal_asignado_a_otra_oficina_sigue_bloqueado(self):
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Personal de otra oficina',
+            tipo='PERSONAL',
+            oficina=self.oficina_asignada,
+            legajo='PSO-003',
+        )
+
+        busqueda = self.client.get(reverse('buscar_autorizado'), {
+            'identificador': autorizado.legajo,
+            'llave': self.llave.codigo_nfc,
+        })
+        self.assertEqual(busqueda.json()['status'], 'error')
+
+        confirmacion = self.client.post(
+            reverse('confirmar_retiro'),
+            data=json.dumps({
+                'codigo_nfc': self.llave.codigo_nfc,
+                'autorizado_id': autorizado.id,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(confirmacion.json()['status'], 'error')
+        self.assertFalse(RegistroMovimiento.objects.exists())
 
 
 class SubdireccionGlobalTests(TestCase):
@@ -1651,6 +1766,45 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertContains(respuesta, 'id="campo-auth-dni" hidden')
         self.assertContains(respuesta, 'id="campo-auth-legajo" hidden')
 
+    def test_crear_personal_sin_oficina_otorga_acceso_global_y_lo_lista(self):
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
+            'crear_autorizado': '',
+            'nombre_completo': 'Personal Global Configuracion',
+            'tipo': 'PERSONAL',
+            'oficina': '',
+            'legajo': 'PG-001',
+            'dni': '',
+        })
+
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
+        autorizado = Autorizado.objects.get(
+            nombre_completo='Personal Global Configuracion'
+        )
+        self.assertIsNone(autorizado.oficina)
+        self.assertTrue(autorizado.acceso_todas_las_oficinas)
+
+        respuesta = self.client.get(reverse('configuracion_sistema'))
+        self.assertContains(respuesta, 'Personal sin oficina')
+        self.assertContains(respuesta, 'Personal Global Configuracion')
+        self.assertContains(respuesta, 'Sin restricción por oficina')
+
+    def test_editar_autorizado_muestra_busqueda_de_oficinas(self):
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Personal para editar',
+            tipo='PERSONAL',
+            oficina=self.oficina,
+            legajo='PE-001',
+        )
+
+        respuesta = self.client.get(
+            reverse('editar_autorizado', args=[autorizado.id])
+        )
+
+        self.assertContains(respuesta, 'id="buscar-oficina"')
+        self.assertContains(respuesta, 'aria-controls="resultados-busqueda-oficina"')
+        self.assertContains(respuesta, 'id="resultados-busqueda-oficina"')
+        self.assertContains(respuesta, 'Quitar oficina asignada')
+
     def test_nuevo_puesto_inicia_sin_modulos_y_puede_configurarse(self):
         respuesta = self.client.post(reverse('configuracion_sistema'), {
             'crear_puesto': '',
@@ -1679,6 +1833,33 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertFalse(puesto.modulo_llaves)
         self.assertTrue(puesto.modulo_bicicletero)
         self.assertTrue(puesto.modulo_automotor)
+
+    def test_puesto_compartido_aparece_en_edificio_adicional(self):
+        edificio_adicional = Edificio.objects.create(
+            nombre='Edificio Adicional Configuracion'
+        )
+        puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto Compartido Configuracion',
+            edificio=self.edificio,
+            modulo_llaves=True,
+        )
+        puesto.edificios_adicionales.add(edificio_adicional)
+
+        respuesta = self.client.get(reverse('configuracion_sistema'))
+
+        self.assertContains(respuesta, 'Puesto Compartido Configuracion')
+        self.assertContains(
+            respuesta,
+            'Compartido · principal en Edificio Configuracion',
+        )
+        puestos_adicionales = next(
+            edificio.puestos_en_edificio
+            for edificio in respuesta.context['edificios']
+            if edificio == edificio_adicional
+        )
+        self.assertEqual(len(puestos_adicionales), 1)
+        self.assertTrue(puestos_adicionales[0]['compartido'])
+        self.assertEqual(puestos_adicionales[0]['puesto'], puesto)
 
     def test_admin_puede_editar_auto_desde_configuracion(self):
         ultimo_numero = (
@@ -2278,11 +2459,11 @@ class ReportesLlavesTests(TestCase):
     def test_agente_reporta_solo_llaves_en_uso_sin_cambiar_su_estado(self):
         tablero = self.client.get(reverse('dashboard'))
 
-        self.assertContains(tablero, 'aria-label="Reportar llave NFC-EN-USO"')
+        self.assertContains(tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"')
         self.assertContains(tablero, 'name="motivo"')
         self.assertNotContains(tablero, 'name="tipo"')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar llave NFC-DISPONIBLE"'
+            tablero, 'aria-label="Reportar incidente de llave NFC-DISPONIBLE"'
         )
 
         respuesta = self.client.post(
@@ -2298,9 +2479,9 @@ class ReportesLlavesTests(TestCase):
         self.assertFalse(reporte.revisiones.exists())
 
         tablero = self.client.get(reverse('dashboard'))
-        self.assertContains(tablero, 'badge-llave-reportada">Reportada')
+        self.assertContains(tablero, 'badge-incidente-abierto">Incidente abierto')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar llave NFC-EN-USO"'
+            tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"'
         )
         self.llave_en_uso.refresh_from_db()
         self.assertEqual(self.llave_en_uso.estado, 'En Uso')
@@ -2330,9 +2511,9 @@ class ReportesLlavesTests(TestCase):
         tablero = self.client.get(reverse('dashboard'))
 
         self.assertContains(tablero, 'NFC-EN-USO')
-        self.assertNotContains(tablero, 'badge-llave-reportada">Reportada')
+        self.assertNotContains(tablero, 'badge-incidente-abierto">Incidente abierto')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar llave NFC-EN-USO"'
+            tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"'
         )
 
     def test_agente_no_puede_enviar_reporte_con_motivo_vacio(self):
@@ -2343,6 +2524,23 @@ class ReportesLlavesTests(TestCase):
 
         self.assertRedirects(respuesta, reverse('dashboard'))
         self.assertFalse(ReporteLlave.objects.exists())
+
+    def test_estado_de_copia_no_crea_un_incidente(self):
+        jefatura = Usuario.objects.create_user(
+            dni='reportes-jefe-copia-independiente',
+            first_name='Jefa',
+            last_name='Copias',
+            password='reportes-jefe-copia-independiente',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        self.client.force_login(jefatura)
+
+        tablero = self.client.get(reverse('dashboard'))
+
+        self.assertContains(tablero, 'Copia 4.º piso: no')
+        self.assertNotContains(tablero, 'Reportar sin copia')
+        self.assertEqual(ReporteLlave.objects.count(), 0)
 
     def test_enlace_reportes_se_oculta_en_puesto_sin_modulo_llaves(self):
         jefatura = Usuario.objects.create_user(
@@ -2404,7 +2602,7 @@ class ReportesLlavesTests(TestCase):
             tablero = self.client.get(reverse('dashboard'))
             self.assertContains(tablero, reverse('reportes_llaves'))
             self.assertContains(tablero, reverse('historial_reportes_llaves'))
-            self.assertContains(tablero, 'badge-llave-reportada">Reportada')
+            self.assertContains(tablero, 'badge-incidente-abierto">Incidente abierto')
 
             pantalla_reportes = self.client.get(reverse('reportes_llaves'))
             self.assertContains(pantalla_reportes, 'NFC-EN-USO')
@@ -2413,6 +2611,13 @@ class ReportesLlavesTests(TestCase):
             self.assertContains(
                 pantalla_reportes, 'La llave todavía no fue devuelta.'
             )
+            self.assertContains(pantalla_reportes, 'class="tarjeta-reporte-llave"')
+            self.assertContains(
+                pantalla_reportes,
+                '<details class="panel-accion-reporte panel-seguimiento-reporte">',
+            )
+            self.assertContains(pantalla_reportes, 'Añadir seguimiento')
+            self.assertContains(pantalla_reportes, 'Cerrar incidente')
 
             comentario = f'Comentario de la jefatura {indice}.'
             respuesta = self.client.post(reverse('reportes_llaves'), {
@@ -2619,6 +2824,335 @@ class ReportesLlavesTests(TestCase):
         self.assertTrue(ReporteLlave.objects.exists())
 
 
+class ActasHallazgoTests(TestCase):
+    def setUp(self):
+        self.agente = Usuario.objects.create_user(
+            dni='actas-agente',
+            first_name='Agente',
+            last_name='Hallazgo',
+            password='actas-agente',
+            legajo='LEG-001',
+            turno='MANANA',
+        )
+        self.jefatura = Usuario.objects.create_user(
+            dni='actas-jefatura',
+            first_name='Jefa',
+            last_name='Operativa',
+            password='actas-jefatura',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        self.admin = Usuario.objects.create_user(
+            dni='actas-admin',
+            first_name='Administrativa',
+            last_name='Hallazgos',
+            password='actas-admin',
+            es_admin=True,
+            is_staff=True,
+        )
+        self.datos_formulario = {
+            'accion': 'registrar',
+            'fecha_hallazgo': '2026-02-01T10:30',
+            'descripcion': 'Un paraguas negro.',
+            'lugar': 'Pasillo del segundo piso.',
+        }
+
+    def crear_acta(self, **campos):
+        valores = {
+            'numero': 1,
+            'anio': 2026,
+            'agente': self.agente,
+            'agente_nombre': self.agente.get_full_name(),
+            'descripcion': 'Un objeto encontrado.',
+            'lugar': 'Hall central.',
+        }
+        valores.update(campos)
+        return ActaHallazgo.objects.create(**valores)
+
+    def test_sidebar_de_actas_conserva_los_modulos_del_puesto_actual(self):
+        edificio = Edificio.objects.create(nombre='Edificio Sidebar Actas')
+        puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto Sidebar Actas',
+            edificio=edificio,
+            modulo_llaves=True,
+            modulo_bicicletero=True,
+            modulo_automotor=True,
+        )
+        self.client.force_login(self.agente)
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
+
+        respuesta = self.client.get(reverse('actas_hallazgo'))
+
+        for ruta in ('dashboard', 'bicicletero', 'control_automotor'):
+            self.assertContains(respuesta, reverse(ruta))
+        self.assertContains(respuesta, 'Actas')
+        self.assertContains(respuesta, 'Acta de hallazgo')
+
+    def test_busqueda_muestra_coincidencias_vigentes_y_pagina_las_anteriores(self):
+        for numero in range(1, 12):
+            self.crear_acta(
+                numero=numero,
+                estado=ActaHallazgo.ESTADO_RESGUARDADO,
+                fecha_resguardo=timezone.now(),
+                descripcion=f'Objeto encontrado {numero:02d}.',
+            )
+        self.client.force_login(self.agente)
+
+        primera_pagina = self.client.get(
+            reverse('actas_hallazgo'), {'q': 'objeto'}
+        )
+
+        self.assertContains(
+            primera_pagina, '11 actas vigentes encontradas'
+        )
+        self.assertContains(primera_pagina, 'Acta N.º 0011/2026')
+        self.assertNotContains(primera_pagina, 'Acta N.º 0001/2026')
+        self.assertContains(primera_pagina, 'Página 1 de 2')
+
+        segunda_pagina = self.client.get(
+            reverse('actas_hallazgo'), {'q': 'objeto', 'page': 2}
+        )
+        self.assertContains(segunda_pagina, 'Acta N.º 0001/2026')
+        self.assertContains(segunda_pagina, 'Página 2 de 2')
+
+    def test_busqueda_solo_incluye_objetos_en_custodia_que_siguen_vigentes(self):
+        ahora = timezone.now()
+        self.crear_acta(
+            numero=1,
+            descripcion='Bufanda roja de lana.',
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=ahora,
+        )
+        self.crear_acta(
+            numero=2,
+            descripcion='Bufanda azul.',
+            estado=ActaHallazgo.ESTADO_ENTREGADO_ADMIN,
+        )
+        self.crear_acta(
+            numero=3,
+            descripcion='Bufanda vencida.',
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=ahora - timedelta(days=100),
+        )
+        self.crear_acta(
+            numero=4,
+            descripcion='Bufanda ya entregada.',
+            estado=ActaHallazgo.ESTADO_ENTREGADO,
+        )
+        self.crear_acta(
+            numero=5,
+            descripcion='Bufanda todavía con la jefatura.',
+            estado=ActaHallazgo.ESTADO_PENDIENTE,
+        )
+        self.crear_acta(
+            numero=6,
+            descripcion='Guantes resguardados.',
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=ahora,
+        )
+        self.client.force_login(self.admin)
+
+        resultados = self.client.get(
+            reverse('actas_hallazgo'), {'q': 'bufanda'}
+        )
+
+        self.assertContains(resultados, '2 actas vigentes encontradas')
+        self.assertContains(resultados, 'Bufanda roja de lana.')
+        self.assertContains(resultados, 'Bufanda azul.')
+        self.assertNotContains(resultados, 'Bufanda vencida.')
+        self.assertNotContains(resultados, 'Bufanda ya entregada.')
+        self.assertNotContains(resultados, 'Bufanda todavía con la jefatura.')
+        self.assertNotContains(resultados, 'Guantes resguardados.')
+
+    def test_agente_registra_acta_con_numero_anual_y_datos_de_agente(self):
+        self.client.force_login(self.agente)
+
+        respuesta = self.client.post(
+            reverse('actas_hallazgo'), self.datos_formulario
+        )
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta = ActaHallazgo.objects.get()
+        self.assertEqual(acta.numero, 1)
+        self.assertEqual(acta.anio, timezone.localdate().year)
+        self.assertEqual(acta.agente, self.agente)
+        self.assertEqual(acta.agente_nombre, 'Agente Hallazgo')
+        self.assertEqual(acta.agente_legajo, 'LEG-001')
+        self.assertEqual(acta.agente_turno, 'Mañana')
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_PENDIENTE)
+
+        self.client.post(reverse('actas_hallazgo'), self.datos_formulario)
+        self.assertEqual(
+            list(
+                ActaHallazgo.objects.order_by('numero').values_list(
+                    'numero', flat=True
+                )
+            ),
+            [1, 2],
+        )
+
+    def test_agente_solo_ve_sus_actas_y_roles_no_agentes_no_pueden_registrar(self):
+        acta_propia = self.crear_acta(
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=timezone.now(),
+        )
+        otro_agente = Usuario.objects.create_user(
+            dni='actas-otro-agente',
+            first_name='Otro',
+            last_name='Agente',
+            password='actas-otro-agente',
+        )
+        self.crear_acta(
+            numero=2,
+            agente=otro_agente,
+            agente_nombre='Otro Agente',
+            descripcion='Un objeto hallado por otra persona.',
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=timezone.now(),
+        )
+        self.client.force_login(self.agente)
+
+        listado = self.client.get(
+            reverse('actas_hallazgo'), {'q': 'objeto'}
+        )
+        self.assertContains(listado, acta_propia.descripcion)
+        self.assertNotContains(listado, 'otra persona')
+
+        self.client.force_login(self.jefatura)
+        self.assertEqual(
+            self.client.post(
+                reverse('actas_hallazgo'), self.datos_formulario
+            ).status_code,
+            403,
+        )
+        self.client.force_login(self.admin)
+        self.assertEqual(
+            self.client.post(
+                reverse('actas_hallazgo'), self.datos_formulario
+            ).status_code,
+            403,
+        )
+
+    def test_jefatura_confirma_entrega_y_administracion_resguarda(self):
+        acta = self.crear_acta()
+        self.client.force_login(self.jefatura)
+
+        listado = self.client.get(reverse('actas_hallazgo'))
+        self.assertContains(listado, acta.descripcion)
+        self.assertContains(listado, 'Confirmar entrega a Administración')
+
+        respuesta = self.client.post(reverse('actas_hallazgo'), {
+            'accion': 'entregar_administracion',
+            'acta_id': acta.id,
+        })
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta.refresh_from_db()
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_ENTREGADO_ADMIN)
+        self.assertEqual(acta.entregado_administracion_por, self.jefatura)
+        self.assertIsNotNone(acta.fecha_entrega_administracion)
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(reverse('actas_hallazgo'), {
+            'accion': 'resguardar',
+            'acta_id': acta.id,
+        })
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta.refresh_from_db()
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_RESGUARDADO)
+        self.assertEqual(acta.resguardado_por, self.admin)
+        self.assertIsNotNone(acta.fecha_resguardo)
+
+    def test_vencimiento_se_calcula_dos_meses_desde_el_resguardo(self):
+        acta = self.crear_acta(
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=timezone.make_aware(datetime(2026, 1, 31, 12, 0)),
+        )
+
+        self.assertEqual(acta.fecha_vencimiento.isoformat(), '2026-03-31')
+        with patch('puesto.models.timezone.localdate', return_value=datetime(2026, 3, 30).date()):
+            self.assertFalse(acta.vencida)
+        with patch('puesto.models.timezone.localdate', return_value=datetime(2026, 3, 31).date()):
+            self.assertTrue(acta.vencida)
+
+        self.client.force_login(self.admin)
+        with patch('puesto.models.timezone.localdate', return_value=datetime(2026, 3, 31).date()):
+            respuesta = self.client.get(
+                reverse('actas_hallazgo'),
+                {'q': 'objeto', 'historial': '1'},
+            )
+        self.assertContains(respuesta, 'Acta vencida')
+
+        acta.estado = ActaHallazgo.ESTADO_ENTREGADO
+        self.assertFalse(acta.vencida)
+
+    def test_administracion_registra_entrega_y_descarga_pdf(self):
+        acta = self.crear_acta(
+            estado=ActaHallazgo.ESTADO_RESGUARDADO,
+            fecha_resguardo=timezone.now(),
+        )
+        self.client.force_login(self.admin)
+
+        listado_vigente = self.client.get(
+            reverse('actas_hallazgo'), {'q': 'objeto'}
+        )
+        self.assertContains(listado_vigente, 'Generar / imprimir PDF')
+
+        respuesta = self.client.post(reverse('actas_hallazgo'), {
+            'accion': 'entregar_objeto',
+            'acta_id': acta.id,
+            'receptor_nombre': 'Persona Retira',
+            'receptor_dni': '12345678',
+        })
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta.refresh_from_db()
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_ENTREGADO)
+        self.assertEqual(acta.receptor_nombre, 'Persona Retira')
+        self.assertEqual(acta.receptor_dni, '12345678')
+
+        listado = self.client.get(
+            reverse('actas_hallazgo'),
+            {'q': 'objeto', 'historial': '1'},
+        )
+        self.assertContains(listado, 'Generar / imprimir PDF')
+        self.assertContains(listado, 'Persona Retira')
+
+        pdf = self.client.get(reverse('acta_hallazgo_pdf', args=[acta.id]))
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+        self.client.force_login(self.agente)
+        self.assertEqual(
+            self.client.get(
+                reverse('acta_hallazgo_pdf', args=[acta.id])
+            ).status_code,
+            403,
+        )
+
+    def test_administracion_no_puede_registrar_entrega_sin_identificar_receptor(self):
+        acta = self.crear_acta(
+            estado=ActaHallazgo.ESTADO_ENTREGADO_ADMIN,
+        )
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.post(reverse('actas_hallazgo'), {
+            'accion': 'entregar_objeto',
+            'acta_id': acta.id,
+            'receptor_nombre': '   ',
+            'receptor_dni': '',
+        })
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta.refresh_from_db()
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_ENTREGADO_ADMIN)
+        self.assertIsNone(acta.fecha_entrega_objeto)
+
+
 class HistorialAdminTests(TestCase):
     def setUp(self):
         self.admin = Usuario.objects.create_user(
@@ -2663,7 +3197,7 @@ class HistorialAdminTests(TestCase):
     def test_historiales_son_visibles_y_eliminables_en_admin(self):
         inicio_admin = self.client.get(reverse('admin:index'))
         self.assertContains(inicio_admin, 'Registro movimientos')
-        self.assertContains(inicio_admin, 'Reportes de llaves')
+        self.assertContains(inicio_admin, 'Incidentes de llaves')
         self.assertContains(inicio_admin, 'Registro bicicletero')
         self.assertContains(inicio_admin, 'Registro automotor')
 

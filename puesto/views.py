@@ -22,6 +22,7 @@ from django.http import (
     HttpResponse,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
+    HttpResponseServerError,
     JsonResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
@@ -31,11 +32,13 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import (
+    ActaHallazgoForm,
     AutoAutomotorForm,
     AutorizadoForm,
     DevolucionAutomotorForm,
     EdificioForm,
     EntregaBicicleteroForm,
+    EntregaObjetoHallazgoForm,
     LlaveForm,
     OficinaForm,
     PuestoForm,
@@ -43,6 +46,7 @@ from .forms import (
     SalidaAutomotorForm,
 )
 from .models import (
+    ActaHallazgo,
     Auto,
     Autorizado,
     Chofer,
@@ -56,6 +60,7 @@ from .models import (
     ReporteLlave,
     RevisionReporteLlave,
     Usuario,
+    desplazar_fecha_meses,
 )
 
 
@@ -843,7 +848,7 @@ def reportes_llaves(request):
             reporte.cerrado_por = request.user
             reporte.motivo_cierre = motivo_cierre
             reporte.save(update_fields=['fecha_cierre', 'cerrado_por', 'motivo_cierre'])
-            messages.success(request, 'El reporte se cerró y quedó en el historial.')
+            messages.success(request, 'El incidente se cerró y quedó en el historial.')
             return redirect('reportes_llaves')
 
         if accion != 'comentario':
@@ -903,6 +908,271 @@ def historial_reportes_llaves(request):
         'reportes': Paginator(reportes, 50).get_page(request.GET.get('page')),
         'puesto_actual': nombre_puesto_actual(request.user, puesto_de_sesion(request)),
     })
+
+
+ACTAS_HALLAZGO_POR_PAGINA = 10
+
+
+def actas_hallazgo_queryset(usuario):
+    actas = ActaHallazgo.objects.select_related(
+        'agente',
+        'entregado_administracion_por',
+        'resguardado_por',
+        'entregado_por',
+    )
+    if not usuario.es_admin and not usuario.es_jefatura_operativa:
+        actas = actas.filter(agente=usuario)
+    return actas
+
+
+def listar_actas_hallazgo(usuario, termino, pagina, incluir_historial=False):
+    actas = actas_hallazgo_queryset(usuario)
+    if termino:
+        if not incluir_historial:
+            fecha_limite = desplazar_fecha_meses(timezone.localdate(), -2)
+            vigentes = (
+                Q(estado=ActaHallazgo.ESTADO_ENTREGADO_ADMIN)
+                | Q(
+                    estado=ActaHallazgo.ESTADO_RESGUARDADO,
+                    fecha_resguardo__date__gt=fecha_limite,
+                )
+            )
+        coincidencias = (
+            Q(descripcion__icontains=termino)
+            | Q(lugar__icontains=termino)
+        )
+        if incluir_historial:
+            actas = actas.filter(coincidencias)
+        else:
+            actas = actas.filter(vigentes, coincidencias)
+    elif usuario.es_jefatura_operativa:
+        actas = actas.filter(estado=ActaHallazgo.ESTADO_PENDIENTE)
+    elif usuario.es_admin:
+        actas = actas.filter(
+            estado=ActaHallazgo.ESTADO_ENTREGADO_ADMIN
+        )
+    else:
+        actas = actas.none()
+    return Paginator(
+        actas, ACTAS_HALLAZGO_POR_PAGINA
+    ).get_page(pagina)
+
+
+@login_required(login_url='login')
+def actas_hallazgo(request):
+    usuario = request.user
+    es_agente = not usuario.es_admin and not usuario.es_jefatura_operativa
+    termino_busqueda = request.GET.get('q', '').strip()
+    incluir_historial = request.GET.get('historial') == '1'
+    puesto = None if usuario.es_admin else puesto_de_sesion(request)
+    contexto_sidebar = {
+        'llaves_habilitado': modulo_habilitado(
+            usuario, puesto, 'modulo_llaves'
+        ),
+        'bicicletero_habilitado': modulo_habilitado(
+            usuario, puesto, 'modulo_bicicletero'
+        ),
+        'control_automotor_habilitado': tiene_acceso_control_automotor(
+            usuario, puesto
+        ),
+    }
+    formulario = ActaHallazgoForm()
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion', '')
+
+        if accion == 'registrar':
+            if not es_agente:
+                return HttpResponseForbidden(
+                    'Solo los agentes pueden registrar objetos hallados.'
+                )
+            formulario = ActaHallazgoForm(request.POST)
+            if not formulario.is_valid():
+                actas = listar_actas_hallazgo(
+                    usuario,
+                    termino_busqueda,
+                    request.GET.get('page'),
+                    incluir_historial,
+                )
+                return render(request, 'puesto/actas_hallazgo.html', {
+                    'actas': actas,
+                    'actas_por_pagina': ACTAS_HALLAZGO_POR_PAGINA,
+                    'termino_busqueda': termino_busqueda,
+                    'incluir_historial': incluir_historial,
+                    'formulario': formulario,
+                    'es_agente': es_agente,
+                    'jefatura': usuario.es_jefatura_operativa,
+                    'administracion': usuario.es_admin,
+                    'vista_activa': 'actas_hallazgo',
+                    **contexto_sidebar,
+                })
+
+            datos = formulario.cleaned_data
+            anio_actual = timezone.localdate().year
+            for intento in range(3):
+                try:
+                    with transaction.atomic():
+                        ultimo_numero = ActaHallazgo.objects.filter(
+                            anio=anio_actual
+                        ).aggregate(maximo=Max('numero'))['maximo'] or 0
+                        nombre_agente = (
+                            usuario.get_full_name().strip() or usuario.dni
+                        )
+                        acta = ActaHallazgo.objects.create(
+                            numero=ultimo_numero + 1,
+                            anio=anio_actual,
+                            fecha_hallazgo=datos['fecha_hallazgo'],
+                            agente=usuario,
+                            agente_nombre=nombre_agente,
+                            agente_legajo=usuario.legajo or '',
+                            agente_turno=usuario.get_turno_display() or '',
+                            descripcion=datos['descripcion'].strip(),
+                            lugar=datos['lugar'].strip(),
+                        )
+                    break
+                except IntegrityError:
+                    if intento == 2:
+                        raise
+
+            messages.success(
+                request,
+                f'Acta de hallazgo {acta} registrada y enviada a la jefatura.',
+            )
+            return redirect('actas_hallazgo')
+
+        if accion == 'entregar_administracion':
+            if not usuario.es_jefatura_operativa:
+                return HttpResponseForbidden(
+                    'Solo las jefaturas pueden confirmar la entrega a Administración.'
+                )
+            with transaction.atomic():
+                acta = get_object_or_404(
+                    ActaHallazgo.objects.select_for_update(),
+                    pk=request.POST.get('acta_id'),
+                    estado=ActaHallazgo.ESTADO_PENDIENTE,
+                )
+                acta.estado = ActaHallazgo.ESTADO_ENTREGADO_ADMIN
+                acta.fecha_entrega_administracion = timezone.now()
+                acta.entregado_administracion_por = usuario
+                acta.save(update_fields=[
+                    'estado',
+                    'fecha_entrega_administracion',
+                    'entregado_administracion_por',
+                ])
+            messages.success(
+                request, f'El acta {acta} quedó entregada a Administración.'
+            )
+            return redirect('actas_hallazgo')
+
+        if accion in ('resguardar', 'entregar_objeto'):
+            if not usuario.es_admin:
+                return HttpResponseForbidden(
+                    'Solo Administración puede registrar el resguardo o la entrega.'
+                )
+            estado_permitido = (
+                [ActaHallazgo.ESTADO_ENTREGADO_ADMIN]
+                if accion == 'resguardar'
+                else [
+                    ActaHallazgo.ESTADO_ENTREGADO_ADMIN,
+                    ActaHallazgo.ESTADO_RESGUARDADO,
+                ]
+            )
+            with transaction.atomic():
+                acta = get_object_or_404(
+                    ActaHallazgo.objects.select_for_update(),
+                    pk=request.POST.get('acta_id'),
+                    estado__in=estado_permitido,
+                )
+                if accion == 'resguardar':
+                    acta.estado = ActaHallazgo.ESTADO_RESGUARDADO
+                    acta.fecha_resguardo = timezone.now()
+                    acta.resguardado_por = usuario
+                    acta.save(update_fields=[
+                        'estado', 'fecha_resguardo', 'resguardado_por',
+                    ])
+                else:
+                    formulario_entrega = EntregaObjetoHallazgoForm(
+                        request.POST
+                    )
+                    if not formulario_entrega.is_valid():
+                        messages.error(
+                            request,
+                            'Para registrar la entrega, indique el nombre y DNI de quien retira.',
+                        )
+                        return redirect('actas_hallazgo')
+                    acta.estado = ActaHallazgo.ESTADO_ENTREGADO
+                    acta.fecha_entrega_objeto = timezone.now()
+                    acta.entregado_por = usuario
+                    acta.receptor_nombre = (
+                        formulario_entrega.cleaned_data['receptor_nombre']
+                    )
+                    acta.receptor_dni = (
+                        formulario_entrega.cleaned_data['receptor_dni']
+                    )
+                    acta.save(update_fields=[
+                        'estado',
+                        'fecha_entrega_objeto',
+                        'entregado_por',
+                        'receptor_nombre',
+                        'receptor_dni',
+                    ])
+            mensaje = (
+                f'El objeto del acta {acta} quedó resguardado.'
+                if accion == 'resguardar'
+                else f'La entrega del objeto del acta {acta} quedó registrada.'
+            )
+            messages.success(request, mensaje)
+            return redirect('actas_hallazgo')
+
+        messages.error(request, 'La acción solicitada no es válida.')
+        return redirect('actas_hallazgo')
+
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET', 'POST'])
+
+    actas = listar_actas_hallazgo(
+        usuario,
+        termino_busqueda,
+        request.GET.get('page'),
+        incluir_historial,
+    )
+    return render(request, 'puesto/actas_hallazgo.html', {
+        'actas': actas,
+        'actas_por_pagina': ACTAS_HALLAZGO_POR_PAGINA,
+        'termino_busqueda': termino_busqueda,
+        'incluir_historial': incluir_historial,
+        'formulario': formulario,
+        'es_agente': es_agente,
+        'jefatura': usuario.es_jefatura_operativa,
+        'administracion': usuario.es_admin,
+        'vista_activa': 'actas_hallazgo',
+        **contexto_sidebar,
+    })
+
+
+@login_required(login_url='login')
+def acta_hallazgo_pdf(request, acta_id):
+    if not request.user.es_admin:
+        return HttpResponseForbidden(
+            'Solo Administración puede generar el PDF del acta.'
+        )
+
+    acta = get_object_or_404(ActaHallazgo, pk=acta_id)
+    html = get_template('puesto/acta_hallazgo_pdf.html').render({
+        'acta': acta,
+    })
+    contenido = BytesIO()
+    resultado = pisa.CreatePDF(html, dest=contenido, encoding='utf-8')
+    if resultado.err:
+        return HttpResponseServerError(
+            'No se pudo generar el PDF del acta de hallazgo.'
+        )
+
+    respuesta = HttpResponse(contenido.getvalue(), content_type='application/pdf')
+    respuesta['Content-Disposition'] = (
+        f'inline; filename="acta-hallazgo-{acta.anio}-{acta.numero:04d}.pdf"'
+    )
+    return respuesta
 
 
 # ==========================================
@@ -1238,8 +1508,7 @@ def procesar_nfc(request):
 def buscar_autorizado(request):
     """
     Paso 2 del escaneo NFC:
-    Busca una persona activa por legajo o DNI y valida que pertenezca a la oficina de la llave
-    (salvo Maestranza, que tiene permiso global, o cuando se trata de una devolución).
+    Busca una persona activa por legajo o DNI y valida su permiso para la oficina de la llave.
     """
     if not request.user.is_authenticated:
         return JsonResponse({'status': 'error', 'mensaje': 'Sesión no iniciada'}, status=403)
@@ -1287,7 +1556,7 @@ def buscar_autorizado(request):
             'mensaje': 'Esta llave pertenece a otro edificio y no puede gestionarse desde aquí.',
         }, status=403)
 
-    if codigo_llave and autorizado.tipo != 'MAESTRANZA':
+    if codigo_llave and not autorizado.puede_acceder_todas_las_oficinas:
         if llave and llave.estado == 'Disponible' and autorizado.oficina_id != llave.oficina_id:
             return JsonResponse({
                 'status': 'error',
@@ -1301,6 +1570,7 @@ def buscar_autorizado(request):
         'tipo': autorizado.get_tipo_display(),
         'tipo_codigo': autorizado.tipo,
         'oficina': autorizado.oficina.nombre if autorizado.oficina else None,
+        'acceso_todas_las_oficinas': autorizado.puede_acceder_todas_las_oficinas,
     })
 
 
@@ -1389,7 +1659,10 @@ def confirmar_retiro(request):
                     'mensaje': 'Devolución confirmada',
                 })
 
-            if autorizado.tipo != 'MAESTRANZA' and autorizado.oficina_id != llave.oficina_id:
+            if (
+                not autorizado.puede_acceder_todas_las_oficinas
+                and autorizado.oficina_id != llave.oficina_id
+            ):
                 return JsonResponse({
                     'status': 'error',
                     'mensaje': f'{autorizado.nombre_completo} pertenece a otra oficina y no puede retirar esta llave.',
@@ -1751,12 +2024,38 @@ def configuracion_sistema(request):
 
     edificios = list(
         Edificio.objects.prefetch_related(
-            'puestoseguridad_set',
+            Prefetch(
+                'puestoseguridad_set',
+                queryset=PuestoSeguridad.objects.order_by('nombre'),
+                to_attr='puestos_principales',
+            ),
+            Prefetch(
+                'puestos_adicionales',
+                queryset=PuestoSeguridad.objects.select_related('edificio').order_by(
+                    'edificio__nombre', 'nombre'
+                ),
+                to_attr='puestos_compartidos',
+            ),
             Prefetch('oficina_set', queryset=oficinas_con_personal),
         ).order_by('nombre')
     )
+    personal_sin_oficina = Autorizado.objects.filter(
+        tipo='PERSONAL',
+        oficina__isnull=True,
+        activo=True,
+    ).order_by('nombre_completo')
 
     for edificio in edificios:
+        edificio.puestos_en_edificio = [
+            {'puesto': puesto, 'compartido': False}
+            for puesto in edificio.puestos_principales
+        ]
+        edificio.puestos_en_edificio.extend(
+            {'puesto': puesto, 'compartido': True}
+            for puesto in edificio.puestos_compartidos
+            if puesto.edificio_id != edificio.pk
+        )
+
         por_piso = {}
         for oficina in edificio.oficina_set.all():
             piso_limpio = (oficina.piso or '').strip()
@@ -1784,6 +2083,7 @@ def configuracion_sistema(request):
             activo=True, es_chofer=True
         ).select_related('oficina').order_by('nombre_completo'),
         'edificios': edificios,
+        'personal_sin_oficina': personal_sin_oficina,
         'puestos': PuestoSeguridad.objects.select_related('edificio').all().order_by('nombre'),
         'maestranzas': Autorizado.objects.filter(tipo='MAESTRANZA', activo=True).order_by('nombre_completo'),
         'autos': Auto.objects.filter(activo=True).order_by('numero'),
@@ -2035,35 +2335,3 @@ def eliminar_llave(request, id):
         return redirect('configuracion_sistema')
     messages.success(request, 'Llave eliminada correctamente.')
     return redirect('configuracion_sistema')
-
-@login_required(login_url='login')
-def reportar_falta_copia_llave(request, llave_id):
-    """Permite a una jefatura reportar que una llave no tiene copia en el tablero del cuarto piso."""
-    if request.method != 'POST':
-        return HttpResponseNotAllowed(['POST'])
-
-    if not request.user.es_jefatura_operativa:
-        return HttpResponseForbidden(
-            'Solo las jefaturas pueden reportar llaves sin copia.'
-        )
-
-    llave = get_object_or_404(Llave, pk=llave_id, activo=True, oficina__activo=True)
-    if llave.tiene_copia:
-        messages.info(request, 'Esta llave ya figura con copia registrada.')
-        return redirect('dashboard')
-
-    motivo_extra = request.POST.get('motivo', '').strip()
-    motivo = (
-        f'Sin copia en tablero del 4.º piso: {motivo_extra}'
-        if motivo_extra
-        else 'Sin copia en tablero del 4.º piso.'
-    )
-    nombre_reportante = request.user.get_full_name().strip() or request.user.dni
-    ReporteLlave.objects.create(
-        llave=llave,
-        reportante=request.user,
-        reportante_nombre=nombre_reportante,
-        motivo=motivo,
-    )
-    messages.success(request, 'Se registró el reporte de llave sin copia.')
-    return redirect('dashboard')

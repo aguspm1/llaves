@@ -1,5 +1,5 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Reportes de llaves | Recepción{% endblock %}
+{% block title %}Incidentes de llaves | Recepción{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
     <nav class="sidebar">
@@ -9,11 +9,19 @@
                 {% include 'puesto/_selector_puesto_sidebar.html' %}
                 <a href="{% url 'dashboard' %}">Tablero de llaves</a>
                 <div class="menu-historial">
+                    <button class="menu-historial-toggle" type="button" aria-expanded="false" aria-controls="submenu-actas">
+                        Actas
+                    </button>
+                    <div class="submenu-historial" id="submenu-actas" hidden>
+                        <a href="{% url 'actas_hallazgo' %}">Acta de hallazgo</a>
+                    </div>
+                </div>
+                <div class="menu-historial">
                     <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
                         Historial
                     </button>
                     <div class="submenu-historial" id="submenu-historial">
-                        <a href="{% url 'historial_reportes_llaves' %}">Reportes de llaves</a>
+                        <a href="{% url 'historial_reportes_llaves' %}">Historial de incidentes</a>
                     </div>
                 </div>
             </div>
@@ -33,81 +41,102 @@
     <main class="contenido-principal">
         <header class="cabecera-pagina">
             <div>
-                <h2>Reportes de llaves</h2>
-                <p class="subtitulo-pagina">Reportes abiertos para seguimiento de las jefaturas.</p>
+                <h2>Incidentes de llaves</h2>
+                <p class="subtitulo-pagina">Incidentes abiertos para seguimiento de las jefaturas. El estado de la copia del 4.º piso se consulta por separado.</p>
             </div>
             <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al tablero</a>
         </header>
 
-        <section class="contenedor-tabla contenedor-reportes-llaves">
-            <table class="tabla-reportes-llave">
-                <thead>
-                    <tr>
-                        <th>Fecha y hora del reporte</th>
-                        <th>Generado por</th>
-                        <th>Código de llave</th>
-                        <th>Sector (oficina / edificio)</th>
-                        <th>Qué pasó</th>
-                        <th>Vistos y comentarios</th>
-                        <th>Agregar seguimiento</th>
-                        <th>Cerrar</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for reporte in reportes %}
-                    <tr>
-                        <td>{{ reporte.fecha_reporte|date:"d/m/Y H:i" }}</td>
-                        <td>{{ reporte.reportante_nombre }}</td>
-                        <td>{{ reporte.llave.codigo_nfc }}</td>
-                        <td class="sector-historial">
-                            {{ reporte.llave.oficina.nombre }}<br>
-                            <small>{{ reporte.llave.oficina.edificio.nombre }}</small>
-                        </td>
-                        <td>{{ reporte.motivo }}</td>
-                        <td>
-                            {% for revision in reporte.revisiones.all %}
-                            <div class="revision-reporte-llave">
+        <section class="lista-reportes-llaves">
+            {% for reporte in reportes %}
+            <article class="tarjeta-reporte-llave">
+                <header class="cabecera-reporte-llave">
+                    <div class="identidad-reporte-llave">
+                        <span class="estado-reporte-abierto">Incidente abierto</span>
+                        <h3>{{ reporte.llave.codigo_nfc }}</h3>
+                        <div class="datos-reporte-llave">
+                            <span>{{ reporte.fecha_reporte|date:"d/m/Y H:i" }}</span>
+                            <span>Reportado por {{ reporte.reportante_nombre }}</span>
+                        </div>
+                    </div>
+                    <div class="ubicacion-reporte-llave">
+                        <span>Ubicación</span>
+                        <strong>{{ reporte.llave.oficina.nombre }}</strong>
+                        <small>{{ reporte.llave.oficina.edificio.nombre }}</small>
+                    </div>
+                </header>
+
+                <section class="detalle-reporte-llave">
+                    <h4>Qué pasó</h4>
+                    <p>{{ reporte.motivo }}</p>
+                </section>
+
+                <section class="seguimientos-reporte-llave">
+                    <h4>Seguimiento registrado</h4>
+                    <div class="lista-revisiones-reporte">
+                        {% for revision in reporte.revisiones.all %}
+                        <article class="revision-reporte-llave">
+                            <div class="datos-revision-reporte">
                                 <span class="badge badge-verde">Visto</span>
                                 <strong>{{ revision.revisor_nombre }}</strong>
                                 <small>{{ revision.fecha_revision|date:"d/m/Y H:i" }}</small>
-                                <p>{{ revision.comentario }}</p>
                             </div>
-                            {% empty %}
+                            <p>{{ revision.comentario }}</p>
+                        </article>
+                        {% empty %}
+                        <div class="sin-seguimientos-reporte">
                             <span class="badge badge-naranja">Pendiente</span>
-                            {% endfor %}
-                        </td>
-                        <td>
-                            <form method="post" class="form-seguimiento-reporte">
-                                {% csrf_token %}
-                                <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
-                                <input type="hidden" name="accion" value="comentario">
-                                <label for="comentario-reporte-{{ reporte.id }}">Comentario sobre lo realizado</label>
-                                <textarea id="comentario-reporte-{{ reporte.id }}" name="comentario" rows="2" required></textarea>
-                                <button type="submit" class="btn-primario">Marcar visto y agregar comentario</button>
-                            </form>
-                        </td>
-                        <td>
-                            <form method="post" class="form-cerrar-reporte">
-                                {% csrf_token %}
-                                <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
-                                <input type="hidden" name="accion" value="cerrar">
-                                <label for="motivo-cierre-reporte-{{ reporte.id }}">Motivo del cierre</label>
-                                <textarea id="motivo-cierre-reporte-{{ reporte.id }}" name="motivo_cierre" rows="2" required></textarea>
-                                <button type="submit" class="btn-secundario btn-cerrar-reporte">Cerrar reporte</button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="8" class="mensaje-vacio">No hay reportes abiertos.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                            <span>Aún no se registraron seguimientos.</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <div class="acciones-reporte-llave">
+                    <details class="panel-accion-reporte panel-seguimiento-reporte">
+                        <summary class="cabecera-accion-reporte">
+                            <span class="numero-accion-reporte">1</span>
+                            <div>
+                                <h4>Añadir seguimiento</h4>
+                                <p>Agregá una novedad a este incidente sin cerrarlo ni crear otro reporte.</p>
+                            </div>
+                        </summary>
+                        <form method="post" class="form-seguimiento-reporte">
+                            {% csrf_token %}
+                            <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
+                            <input type="hidden" name="accion" value="comentario">
+                            <label for="comentario-reporte-{{ reporte.id }}">Novedad para el seguimiento</label>
+                            <textarea id="comentario-reporte-{{ reporte.id }}" name="comentario" rows="4" placeholder="Escribí qué verificaste o qué acción se realizó..." required></textarea>
+                            <button type="submit" class="btn-primario">Guardar seguimiento</button>
+                        </form>
+                    </details>
+
+                    <details class="panel-accion-reporte panel-cierre-reporte">
+                        <summary class="cabecera-accion-reporte">
+                            <span class="numero-accion-reporte">2</span>
+                            <div>
+                                <h4>Cerrar incidente</h4>
+                                <p>Elegí esta opción solo cuando el problema esté resuelto. El motivo quedará en el historial.</p>
+                            </div>
+                        </summary>
+                        <form method="post" class="form-cerrar-reporte">
+                            {% csrf_token %}
+                            <input type="hidden" name="reporte_id" value="{{ reporte.id }}">
+                            <input type="hidden" name="accion" value="cerrar">
+                            <label for="motivo-cierre-reporte-{{ reporte.id }}">Motivo de cierre</label>
+                            <textarea id="motivo-cierre-reporte-{{ reporte.id }}" name="motivo_cierre" rows="4" placeholder="Explicá cómo se resolvió el incidente..." required></textarea>
+                            <button type="submit" class="btn-secundario btn-cerrar-reporte">Cerrar incidente y guardar resolución</button>
+                        </form>
+                    </details>
+                </div>
+            </article>
+            {% empty %}
+            <div class="mensaje-vacio mensaje-vacio-reportes">No hay incidentes abiertos.</div>
+            {% endfor %}
         </section>
 
         {% if reportes.has_other_pages %}
-        <nav class="paginacion" aria-label="Paginación de reportes de llaves">
+        <nav class="paginacion" aria-label="Paginación de incidentes de llaves">
             {% if reportes.has_previous %}
             <a class="btn-secundario" href="?page={{ reportes.previous_page_number }}">Anterior</a>
             {% endif %}
