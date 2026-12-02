@@ -1,0 +1,93 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Actas por violación de faja | Seguridad{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+{% include 'puesto/_sidebar.html' with vista_activa='actas_violacion_fajas' %}
+
+<main class="contenido-principal">
+    <header class="cabecera-pagina">
+        <div>
+            <h2>Actas por violación de faja de clausura</h2>
+            <p class="subtitulo-pagina">Registro de fajas violadas | {{ puesto_actual }}</p>
+        </div>
+        {% if administracion %}
+        <a href="{% url 'exportar_reporte_fajas_pdf' %}" class="btn-secundario">
+            Imprimir reporte general
+        </a>
+        {% endif %}
+    </header>
+
+    <section class="contenedor-tabla">
+        <div class="cabecera-tabla-acciones">
+            <h3>Actas registradas ({{ fajas|length }})</h3>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>N.º de faja</th>
+                    <th>Lugar de clausura</th>
+                    <th>Fecha de colocación</th>
+                    <th>Solicitante de clausura</th>
+                    <th>Violación registrada</th>
+                    <th>Motivo de apertura</th>
+                    <th>Solicitante de apertura</th>
+                    <th>Agente interviniente</th>
+                    <th>Faja de reemplazo</th>
+                    {% if administracion %}<th>Imprimir</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for faja in fajas %}
+                <tr>
+                    <td>{{ faja.numero }}</td>
+                    <td>
+                        {{ faja.lugar }}
+                        {% if faja.puesto_colocacion %}
+                        <br><small>{{ faja.puesto_colocacion }}</small>
+                        {% endif %}
+                    </td>
+                    <td>{{ faja.fecha_colocacion|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        {{ faja.solicita_colocacion_nombre|default:"No informado" }}
+                        <br><small>Legajo: {{ faja.solicita_colocacion_legajo|default:"No informado" }}</small>
+                    </td>
+                    <td>{{ faja.fecha_apertura|date:"d/m/Y H:i"|default:"No informada" }}</td>
+                    <td>{{ faja.motivo_apertura|default:"No informado" }}</td>
+                    <td>
+                        {{ faja.solicita_apertura_nombre|default:"No informado" }}
+                        <br><small>Legajo: {{ faja.solicita_apertura_legajo|default:"No informado" }}</small>
+                    </td>
+                    <td>
+                        {{ faja.agente_apertura.get_full_name|default:"No informado" }}
+                        <br><small>Legajo: {{ faja.agente_apertura.legajo|default:"No informado" }}</small>
+                    </td>
+                    <td>
+                        {% for reemplazo in faja.reemplazos.all %}
+                        {{ reemplazo.numero }}{% if not forloop.last %}, {% endif %}
+                        {% empty %}
+                        No informada
+                        {% endfor %}
+                    </td>
+                    {% if administracion %}
+                    <td>
+                        <a
+                            href="{% url 'acta_violacion_faja_pdf' faja.id %}"
+                            class="btn-primario btn-pequeno"
+                            target="_blank"
+                            rel="noopener"
+                        >Imprimir acta</a>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{% if administracion %}10{% else %}9{% endif %}" class="mensaje-vacio">
+                        No hay actas por violación de faja registradas.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</main>
+{% endblock %}

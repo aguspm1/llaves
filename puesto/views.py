@@ -27,14 +27,17 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import get_template
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 
 from .forms import (
     ActaHallazgoForm,
+    AbrirFajaForm,
     AutoAutomotorForm,
     AutorizadoForm,
+    ColocarFajaForm,
     DevolucionAutomotorForm,
     EdificioForm,
     EntregaBicicleteroForm,
@@ -43,6 +46,7 @@ from .forms import (
     OficinaForm,
     PuestoForm,
     RegistroUsuarioForm,
+    RegistroVisitaForm,
     SalidaAutomotorForm,
 )
 from .models import (
@@ -56,7 +60,9 @@ from .models import (
     PuestoSeguridad,
     RegistroAutomotor,
     RegistroBicicletero,
+    RegistroFaja,
     RegistroMovimiento,
+    RegistroVisita,
     ReporteLlave,
     RevisionReporteLlave,
     Usuario,
@@ -677,12 +683,21 @@ def dashboard_guardia(request):
     llaves_habilitado = modulo_habilitado(usuario, puesto, 'modulo_llaves')
     bicicletero_habilitado = modulo_habilitado(usuario, puesto, 'modulo_bicicletero')
     control_automotor_habilitado = tiene_acceso_control_automotor(usuario, puesto)
+    actas_habilitado = modulo_habilitado(usuario, puesto, 'modulo_actas')
+    visitas_habilitado = modulo_habilitado(usuario, puesto, 'modulo_visitas')
+    fajas_habilitado = modulo_habilitado(usuario, puesto, 'modulo_fajas')
 
     if puesto is not None and not llaves_habilitado:
         if control_automotor_habilitado:
             return redirect('control_automotor')
         if bicicletero_habilitado:
             return redirect('bicicletero')
+        if actas_habilitado:
+            return redirect('actas_hallazgo')
+        if visitas_habilitado:
+            return redirect('control_visitas')
+        if fajas_habilitado:
+            return redirect('planilla_fajas')
 
     llaves_base = Llave.objects.filter(activo=True, oficina__activo=True)
     if usuario.es_admin or (usuario.es_jefatura_operativa and puesto is None):
@@ -784,6 +799,9 @@ def dashboard_guardia(request):
         ),
         'bicicletero_habilitado': bicicletero_habilitado,
         'control_automotor_habilitado': control_automotor_habilitado,
+        'actas_habilitado': actas_habilitado,
+        'visitas_habilitado': visitas_habilitado,
+        'fajas_habilitado': fajas_habilitado,
     }
     return render(request, 'puesto/dashboard.html', contexto)
 
@@ -927,7 +945,9 @@ def actas_hallazgo_queryset(usuario):
 
 def listar_actas_hallazgo(usuario, termino, pagina, incluir_historial=False):
     actas = actas_hallazgo_queryset(usuario)
-    if termino:
+    if incluir_historial and not termino:
+        pass
+    elif termino:
         if not incluir_historial:
             fecha_limite = desplazar_fecha_meses(timezone.localdate(), -2)
             vigentes = (
@@ -958,6 +978,22 @@ def listar_actas_hallazgo(usuario, termino, pagina, incluir_historial=False):
     ).get_page(pagina)
 
 
+def fajas_violadas_para_usuario(usuario, puesto):
+    if not modulo_habilitado(usuario, puesto, 'modulo_fajas'):
+        return RegistroFaja.objects.none()
+
+    fajas = RegistroFaja.objects.filter(
+        estado=RegistroFaja.ESTADO_VIOLADA
+    ).select_related(
+        'puesto_colocacion',
+        'agente_colocacion',
+        'agente_apertura',
+    ).prefetch_related('reemplazos')
+    if puesto is not None:
+        fajas = fajas.filter(puesto_colocacion=puesto)
+    return fajas
+
+
 @login_required(login_url='login')
 def actas_hallazgo(request):
     usuario = request.user
@@ -965,6 +1001,21 @@ def actas_hallazgo(request):
     termino_busqueda = request.GET.get('q', '').strip()
     incluir_historial = request.GET.get('historial') == '1'
     puesto = None if usuario.es_admin else puesto_de_sesion(request)
+    actas_habilitado = modulo_habilitado(
+        usuario, puesto, 'modulo_actas'
+    )
+    if not actas_habilitado:
+        if request.method == 'POST':
+            return HttpResponseForbidden(
+                'El módulo de Actas de hallazgo no está habilitado para este puesto.'
+            )
+        if not usuario.es_admin and not usuario.es_jefatura_operativa and puesto is None:
+            return redirect('seleccionar_puesto')
+        messages.error(
+            request,
+            'El módulo de Actas de hallazgo no está habilitado para este puesto.',
+        )
+        return redirect('dashboard')
     contexto_sidebar = {
         'llaves_habilitado': modulo_habilitado(
             usuario, puesto, 'modulo_llaves'
@@ -975,6 +1026,7 @@ def actas_hallazgo(request):
         'control_automotor_habilitado': tiene_acceso_control_automotor(
             usuario, puesto
         ),
+        'actas_habilitado': actas_habilitado,
     }
     formulario = ActaHallazgoForm()
 
@@ -1043,7 +1095,7 @@ def actas_hallazgo(request):
         if accion == 'entregar_administracion':
             if not usuario.es_jefatura_operativa:
                 return HttpResponseForbidden(
-                    'Solo las jefaturas pueden confirmar la entrega a Administración.'
+                    'Solo las jefaturas pueden confirmar la entrega a División Administrativa.'
                 )
             with transaction.atomic():
                 acta = get_object_or_404(
@@ -1060,14 +1112,14 @@ def actas_hallazgo(request):
                     'entregado_administracion_por',
                 ])
             messages.success(
-                request, f'El acta {acta} quedó entregada a Administración.'
+                request, f'El acta {acta} quedó entregada a División Administrativa.'
             )
             return redirect('actas_hallazgo')
 
         if accion in ('resguardar', 'entregar_objeto'):
             if not usuario.es_admin:
                 return HttpResponseForbidden(
-                    'Solo Administración puede registrar el resguardo o la entrega.'
+                    'Solo División Administrativa puede registrar el resguardo o la entrega.'
                 )
             estado_permitido = (
                 [ActaHallazgo.ESTADO_ENTREGADO_ADMIN]
@@ -1151,10 +1203,86 @@ def actas_hallazgo(request):
 
 
 @login_required(login_url='login')
+def actas_violacion_fajas(request):
+    usuario = request.user
+    if not (usuario.es_admin or usuario.es_jefatura_operativa):
+        return HttpResponseForbidden(
+            'Solo Administración y las jefaturas pueden consultar estas actas.'
+        )
+    puesto = None if usuario.es_admin else puesto_de_sesion(request)
+    if not modulo_habilitado(usuario, puesto, 'modulo_actas'):
+        if not usuario.es_admin and not usuario.es_jefatura_operativa and puesto is None:
+            return redirect('seleccionar_puesto')
+        messages.error(
+            request,
+            'El módulo de Actas no está habilitado para este puesto.',
+        )
+        return redirect('dashboard')
+    if not modulo_habilitado(usuario, puesto, 'modulo_fajas'):
+        messages.error(
+            request,
+            'El módulo de fajas no está habilitado para este puesto.',
+        )
+        return redirect('actas_hallazgo')
+
+    fajas = fajas_violadas_para_usuario(usuario, puesto).order_by(
+        '-fecha_apertura',
+        '-fecha_colocacion',
+    )
+    return render(request, 'puesto/actas_violacion_fajas.html', {
+        'fajas': fajas,
+        'administracion': usuario.es_admin,
+        'puesto_actual': nombre_puesto_actual(usuario, puesto),
+        'vista_activa': 'actas_violacion_fajas',
+    })
+
+
+@login_required(login_url='login')
+def acta_violacion_faja_pdf(request, faja_id):
+    if not request.user.es_admin:
+        return HttpResponseForbidden(
+            'Solo División Administrativa puede imprimir estas actas.'
+        )
+
+    faja = get_object_or_404(
+        RegistroFaja.objects.select_related(
+            'puesto_colocacion',
+            'agente_colocacion',
+            'agente_apertura',
+        ).prefetch_related('reemplazos'),
+        pk=faja_id,
+        estado=RegistroFaja.ESTADO_VIOLADA,
+    )
+    html = get_template(
+        'puesto/acta_violacion_faja_pdf.html'
+    ).render({'faja': faja})
+    contenido = BytesIO()
+    resultado = pisa.CreatePDF(
+        html,
+        dest=contenido,
+        encoding='utf-8',
+        link_callback=link_callback,
+    )
+    if resultado.err:
+        return HttpResponseServerError(
+            'No se pudo generar el PDF del acta por violación de faja.'
+        )
+
+    respuesta = HttpResponse(
+        contenido.getvalue(),
+        content_type='application/pdf',
+    )
+    respuesta['Content-Disposition'] = (
+        f'inline; filename="acta-violacion-faja-{faja.numero}.pdf"'
+    )
+    return respuesta
+
+
+@login_required(login_url='login')
 def acta_hallazgo_pdf(request, acta_id):
     if not request.user.es_admin:
         return HttpResponseForbidden(
-            'Solo Administración puede generar el PDF del acta.'
+            'Solo División Administrativa puede generar el PDF del acta.'
         )
 
     acta = get_object_or_404(ActaHallazgo, pk=acta_id)
@@ -1429,6 +1557,511 @@ def control_automotor(request):
             (request.user.es_admin or request.user.es_jefatura_operativa) and puesto is None
         ),
     })
+
+
+@login_required(login_url='login')
+def control_visitas(request):
+    puesto = None if request.user.es_admin else puesto_de_sesion(request)
+    visitas_habilitado = modulo_habilitado(
+        request.user, puesto, 'modulo_visitas'
+    )
+    if not visitas_habilitado:
+        if request.method == 'POST':
+            return HttpResponseForbidden(
+                'El control de visitas no está habilitado para este puesto.'
+            )
+        if not request.user.es_admin and not request.user.es_jefatura_operativa and puesto is None:
+            return redirect('seleccionar_puesto')
+        messages.error(
+            request,
+            'El control de visitas no está habilitado para este puesto.',
+        )
+        return redirect('dashboard')
+
+    operaciones_habilitadas = puede_operar_modulo(
+        request.user, puesto, 'modulo_visitas'
+    )
+    if request.method == 'POST' and not operaciones_habilitadas:
+        return HttpResponseForbidden(
+            'El personal administrativo solo puede consultar las visitas.'
+            if request.user.es_admin
+            else 'Seleccione un puesto antes de operar el control de visitas.'
+        )
+
+    form_visita = RegistroVisitaForm(
+        request.POST
+        if request.method == 'POST'
+        and request.POST.get('accion') == 'ingresar'
+        else None
+    )
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion == 'ingresar':
+            if form_visita.is_valid():
+                datos = form_visita.cleaned_data
+                RegistroVisita.objects.create(
+                    nombre=datos['nombre'].strip(),
+                    apellido=datos['apellido'].strip(),
+                    dni=datos['dni'].strip(),
+                    destino=datos['destino'].strip(),
+                    autoriza_nombre=datos['autoriza_nombre'],
+                    autoriza_legajo=datos['autoriza_legajo'],
+                    agente_ingreso=request.user,
+                    puesto_ingreso=puesto,
+                )
+                messages.success(
+                    request,
+                    'Ingreso de visita registrado correctamente.',
+                )
+                return redirect('control_visitas')
+        elif accion == 'retirar':
+            registro = get_object_or_404(
+                RegistroVisita,
+                pk=request.POST.get('visita_id'),
+                fecha_salida__isnull=True,
+            )
+            registro.agente_salida = request.user
+            registro.puesto_salida = puesto
+            registro.fecha_salida = timezone.now()
+            registro.save(update_fields=[
+                'agente_salida',
+                'puesto_salida',
+                'fecha_salida',
+            ])
+            messages.success(
+                request,
+                'Salida de visita registrada correctamente.',
+            )
+            return redirect('control_visitas')
+        else:
+            messages.error(
+                request,
+                'No se pudo identificar la operación solicitada.',
+            )
+
+    visitas_presentes = RegistroVisita.objects.filter(
+        fecha_salida__isnull=True
+    ).select_related(
+        'agente_ingreso', 'puesto_ingreso'
+    )
+    if puesto is not None:
+        visitas_presentes = visitas_presentes.filter(puesto_ingreso=puesto)
+
+    return render(request, 'puesto/control_visitas.html', {
+        'form_visita': form_visita,
+        'visitas_presentes': visitas_presentes,
+        'operaciones_habilitadas': operaciones_habilitadas,
+        'solo_lectura_global': (
+            (request.user.es_admin or request.user.es_jefatura_operativa)
+            and puesto is None
+        ),
+        'puesto_actual': nombre_puesto_actual(request.user, puesto),
+        'vista_activa': 'control_visitas',
+    })
+
+
+@login_required(login_url='login')
+def planilla_fajas(request):
+    if request.user.es_admin:
+        if request.method == 'POST':
+            return HttpResponseForbidden(
+                'Administración solo puede consultar el reporte de fajas.'
+            )
+        return redirect('reporte_fajas')
+
+    puesto = None if request.user.es_admin else puesto_de_sesion(request)
+    if not modulo_habilitado(request.user, puesto, 'modulo_fajas'):
+        if request.method == 'POST':
+            return HttpResponseForbidden(
+                'La planilla de fajas no está habilitada para este puesto.'
+            )
+        if not request.user.es_admin and not request.user.es_jefatura_operativa and puesto is None:
+            return redirect('seleccionar_puesto')
+        messages.error(
+            request,
+            'La planilla de fajas no está habilitada para este puesto.',
+        )
+        return redirect('dashboard')
+
+    operaciones_habilitadas = puede_operar_modulo(
+        request.user, puesto, 'modulo_fajas'
+    )
+    if request.method == 'POST' and not operaciones_habilitadas:
+        return HttpResponseForbidden(
+            'El personal administrativo solo puede consultar la planilla de fajas.'
+        )
+
+    fajas_activas = RegistroFaja.objects.filter(
+        estado=RegistroFaja.ESTADO_COLOCADA
+    ).select_related('puesto_colocacion').order_by('-fecha_colocacion')
+    if puesto is not None:
+        fajas_activas = fajas_activas.filter(puesto_colocacion=puesto)
+
+    numero_busqueda = request.GET.get('numero', '').strip()
+    if request.method == 'POST':
+        numero_busqueda = (
+            request.POST.get('numero', '')
+            if request.POST.get('accion') == 'colocar'
+            else request.POST.get('numero_actual', '')
+        ).strip()
+    faja_seleccionada = None
+    numero_registrado_en_otro_puesto = False
+    form_colocar = None
+    form_abrir = AbrirFajaForm()
+
+    if request.method == 'POST':
+        accion = request.POST.get('accion')
+        if accion == 'colocar':
+            form_colocar = ColocarFajaForm(
+                request.POST,
+                fajas_activas=fajas_activas,
+            )
+            if form_colocar.is_valid():
+                with transaction.atomic():
+                    faja_anterior = None
+                    faja_anterior_id = (
+                        form_colocar.cleaned_data['faja_anterior_obj'].pk
+                        if form_colocar.cleaned_data['faja_anterior_obj']
+                        else None
+                    )
+                    if faja_anterior_id:
+                        filtro_faja_anterior = {
+                            'pk': faja_anterior_id,
+                            'estado': RegistroFaja.ESTADO_COLOCADA,
+                        }
+                        if puesto is not None:
+                            filtro_faja_anterior['puesto_colocacion'] = puesto
+                        faja_anterior = RegistroFaja.objects.select_for_update().filter(
+                            **filtro_faja_anterior
+                        ).first()
+                        if faja_anterior is None:
+                            messages.error(
+                                request,
+                                'La faja anterior ya no figura colocada. '
+                                'Vuelva a buscarla antes de registrar el reemplazo.',
+                            )
+                            return redirect(
+                                f'{reverse("planilla_fajas")}?numero={numero_busqueda}'
+                            )
+
+                        solicitante_retiro = form_colocar.cleaned_data[
+                            'solicitante_retiro'
+                        ]
+                        faja_anterior.estado = RegistroFaja.ESTADO_RETIRADA
+                        faja_anterior.motivo_apertura = (
+                            form_colocar.cleaned_data['motivo_retiro'].strip()
+                        )
+                        faja_anterior.solicita_apertura_nombre = (
+                            solicitante_retiro.get_full_name().strip()
+                            or solicitante_retiro.dni
+                        )
+                        faja_anterior.solicita_apertura_legajo = (
+                            solicitante_retiro.legajo
+                        )
+                        faja_anterior.agente_apertura = request.user
+                        faja_anterior.puesto_apertura = puesto
+                        faja_anterior.fecha_apertura = timezone.now()
+                        faja_anterior.save(update_fields=[
+                            'estado',
+                            'motivo_apertura',
+                            'solicita_apertura_nombre',
+                            'solicita_apertura_legajo',
+                            'agente_apertura',
+                            'puesto_apertura',
+                            'fecha_apertura',
+                        ])
+
+                    faja_nueva = form_colocar.save(commit=False)
+                    faja_nueva.agente_colocacion = request.user
+                    faja_nueva.puesto_colocacion = puesto
+                    faja_nueva.reemplaza = faja_anterior
+                    faja_nueva.save()
+                if faja_anterior:
+                    messages.success(
+                        request,
+                        f'Faja {faja_anterior.numero} retirada y reemplazada '
+                        f'por la faja {faja_nueva.numero}.',
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'Faja {faja_nueva.numero} colocada correctamente.',
+                    )
+                return redirect(
+                    f'{reverse("planilla_fajas")}?numero={faja_nueva.numero}'
+                )
+        elif accion == 'abrir':
+            form_abrir = AbrirFajaForm(request.POST)
+            if form_abrir.is_valid():
+                with transaction.atomic():
+                    faja = get_object_or_404(
+                        RegistroFaja.objects.select_for_update(),
+                        pk=request.POST.get('faja_id'),
+                        estado=RegistroFaja.ESTADO_COLOCADA,
+                    )
+                    if puesto is not None and faja.puesto_colocacion_id != puesto.id:
+                        return HttpResponseForbidden(
+                            'Solo se puede abrir una faja colocada por este puesto.'
+                        )
+                    solicitante = form_abrir.cleaned_data.get('solicitante')
+                    faja.estado = (
+                        RegistroFaja.ESTADO_VIOLADA
+                        if form_abrir.cleaned_data['violada']
+                        else RegistroFaja.ESTADO_RETIRADA
+                    )
+                    faja.motivo_apertura = (
+                        form_abrir.cleaned_data['motivo_apertura'].strip()
+                    )
+                    faja.solicita_apertura_nombre = (
+                        (
+                            solicitante.get_full_name().strip()
+                            or solicitante.dni
+                        )
+                        if solicitante else ''
+                    )
+                    faja.solicita_apertura_legajo = (
+                        solicitante.legajo if solicitante else ''
+                    )
+                    faja.agente_apertura = request.user
+                    faja.puesto_apertura = puesto
+                    faja.fecha_apertura = timezone.now()
+                    faja.save(update_fields=[
+                        'estado',
+                        'motivo_apertura',
+                        'solicita_apertura_nombre',
+                        'solicita_apertura_legajo',
+                        'agente_apertura',
+                        'puesto_apertura',
+                        'fecha_apertura',
+                    ])
+                    if form_abrir.cleaned_data['violada']:
+                        nueva_faja = RegistroFaja.objects.create(
+                            numero=form_abrir.cleaned_data['numero_reemplazo'],
+                            lugar=faja.lugar,
+                            motivo_colocacion=(
+                                'Reposición de seguridad por violación de faja.'
+                            ),
+                            solicita_colocacion_nombre=faja.solicita_apertura_nombre,
+                            solicita_colocacion_legajo=faja.solicita_apertura_legajo,
+                            agente_colocacion=request.user,
+                            puesto_colocacion=puesto,
+                            reemplaza=faja,
+                        )
+                if form_abrir.cleaned_data['violada']:
+                    messages.success(
+                        request,
+                        f'Faja {faja.numero} registrada como violada y reemplazada '
+                        f'por la faja {nueva_faja.numero}.',
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'Faja {faja.numero} retirada correctamente.',
+                    )
+                return redirect('planilla_fajas')
+        else:
+            messages.error(
+                request,
+                'No se pudo identificar la operación solicitada.',
+            )
+
+    if numero_busqueda:
+        faja_seleccionada = RegistroFaja.objects.filter(
+            numero__iexact=numero_busqueda
+        ).select_related(
+            'agente_colocacion',
+            'puesto_colocacion',
+            'agente_apertura',
+        ).first()
+        if (
+            faja_seleccionada
+            and puesto is not None
+            and faja_seleccionada.puesto_colocacion_id != puesto.id
+        ):
+            numero_registrado_en_otro_puesto = True
+            faja_seleccionada = None
+        if (
+            faja_seleccionada is None
+            and not numero_registrado_en_otro_puesto
+            and form_colocar is None
+        ):
+            form_colocar = ColocarFajaForm(
+                initial={'numero': numero_busqueda},
+                fajas_activas=fajas_activas,
+            )
+
+    fajas = RegistroFaja.objects.select_related(
+        'puesto_colocacion',
+        'agente_colocacion',
+        'reemplaza',
+    )
+    if puesto is not None:
+        fajas = fajas.filter(puesto_colocacion=puesto)
+
+    return render(request, 'puesto/planilla_fajas.html', {
+        'numero_busqueda': numero_busqueda,
+        'faja_seleccionada': faja_seleccionada,
+        'numero_registrado_en_otro_puesto': numero_registrado_en_otro_puesto,
+        'form_colocar': form_colocar,
+        'form_abrir': form_abrir,
+        'fajas': fajas[:100],
+        'operaciones_habilitadas': operaciones_habilitadas,
+        'puesto_actual': nombre_puesto_actual(request.user, puesto),
+        'vista_activa': 'planilla_fajas',
+    })
+
+
+def queryset_reporte_fajas(puesto):
+    fajas = RegistroFaja.objects.select_related(
+        'agente_colocacion',
+        'puesto_colocacion',
+        'agente_apertura',
+        'puesto_apertura',
+        'reemplaza',
+    ).prefetch_related('reemplazos').order_by('-fecha_colocacion')
+    if puesto is not None:
+        fajas = fajas.filter(puesto_colocacion=puesto)
+    return fajas
+
+
+def preparar_reporte_fajas(request):
+    if not (request.user.es_admin or request.user.es_jefatura_operativa):
+        return None, None, HttpResponseForbidden(
+            'Solo Administración y las jefaturas pueden consultar el reporte de fajas.'
+        )
+    puesto = None if request.user.es_admin else puesto_de_sesion(request)
+    if not modulo_habilitado(request.user, puesto, 'modulo_fajas'):
+        messages.error(
+            request,
+            'La planilla de fajas no está habilitada para este puesto.',
+        )
+        return None, None, redirect('dashboard')
+    return puesto, queryset_reporte_fajas(puesto), None
+
+
+@login_required(login_url='login')
+def reporte_fajas(request):
+    puesto, fajas, respuesta = preparar_reporte_fajas(request)
+    if respuesta is not None:
+        return respuesta
+    return render(request, 'puesto/reporte_fajas.html', {
+        'fajas': fajas,
+        'puesto_actual': nombre_puesto_actual(request.user, puesto),
+        'vista_activa': 'reporte_fajas',
+    })
+
+
+@login_required(login_url='login')
+def exportar_reporte_fajas_pdf(request):
+    puesto, fajas, respuesta = preparar_reporte_fajas(request)
+    if respuesta is not None:
+        return respuesta
+    return generar_reporte_pdf(
+        'puesto/reporte_pdf_fajas.html',
+        {'fajas': fajas},
+        'reporte_fajas.pdf',
+    )
+
+
+@login_required(login_url='login')
+def historial_visitas(request):
+    puesto = None if request.user.es_admin else puesto_de_sesion(request)
+    if not modulo_habilitado(request.user, puesto, 'modulo_visitas'):
+        messages.error(
+            request,
+            'El historial de visitas no está habilitado para este puesto.',
+        )
+        return redirect('dashboard')
+
+    registros = RegistroVisita.objects.select_related(
+        'agente_ingreso',
+        'agente_salida',
+        'puesto_ingreso',
+        'puesto_salida',
+    ).order_by('-fecha_ingreso')
+    if puesto is not None:
+        registros = registros.filter(
+            Q(puesto_ingreso=puesto) | Q(puesto_salida=puesto)
+        )
+
+    registros, filtros = filtrar_visitas(request, registros)
+
+    filtros_query = request.GET.copy()
+    filtros_query.pop('page', None)
+    export_query = filtros_query.urlencode()
+
+    return render(request, 'puesto/historial_visitas.html', {
+        'page_obj': Paginator(
+            registros, 50
+        ).get_page(request.GET.get('page')),
+        'puesto_actual': nombre_puesto_actual(request.user, puesto),
+        'vista_activa': 'historial_visitas',
+        **filtros,
+        'filtros_query': export_query,
+        'export_query': export_query,
+    })
+
+
+def filtrar_visitas(request, registros):
+    visitante = request.GET.get('visitante', '').strip()
+    legajo_autoriza = request.GET.get('legajo_autoriza', '').strip()
+    fecha_inicio = request.GET.get('fecha_inicio', '')
+    fecha_fin = request.GET.get('fecha_fin', '')
+    estado = request.GET.get('estado', '').strip()
+
+    fecha_inicio_valida = parse_date(fecha_inicio) if fecha_inicio else None
+    fecha_fin_valida = parse_date(fecha_fin) if fecha_fin else None
+    if visitante:
+        registros = registros.filter(
+            Q(nombre__icontains=visitante)
+            | Q(apellido__icontains=visitante)
+            | Q(dni__icontains=visitante)
+        )
+    if legajo_autoriza:
+        registros = registros.filter(
+            autoriza_legajo__icontains=legajo_autoriza
+        )
+    if fecha_inicio_valida:
+        registros = registros.filter(
+            fecha_ingreso__date__gte=fecha_inicio_valida
+        )
+    if fecha_fin_valida:
+        registros = registros.filter(
+            fecha_ingreso__date__lte=fecha_fin_valida
+        )
+    if estado == 'presentes':
+        registros = registros.filter(fecha_salida__isnull=True)
+    elif estado == 'retiradas':
+        registros = registros.filter(fecha_salida__isnull=False)
+
+    return registros, {
+        'visitante': visitante,
+        'legajo_autoriza': legajo_autoriza,
+        'fecha_inicio': fecha_inicio,
+        'fecha_fin': fecha_fin,
+        'estado': estado,
+    }
+
+
+@user_passes_test(puede_descargar_historial, login_url='/')
+def exportar_historial_visitas_pdf(request):
+    puesto = None if request.user.es_admin else puesto_de_sesion(request)
+    registros = RegistroVisita.objects.select_related(
+        'agente_ingreso',
+        'agente_salida',
+        'puesto_ingreso',
+        'puesto_salida',
+    ).order_by('-fecha_ingreso')
+    if puesto is not None:
+        registros = registros.filter(
+            Q(puesto_ingreso=puesto) | Q(puesto_salida=puesto)
+        )
+    registros, _ = filtrar_visitas(request, registros)
+    return generar_reporte_pdf(
+        'puesto/reporte_pdf_visitas.html',
+        {'registros': registros},
+        'historial_visitas.pdf',
+    )
 
 
 # ==========================================

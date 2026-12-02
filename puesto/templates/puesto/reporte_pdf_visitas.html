@@ -1,0 +1,39 @@
+{% extends 'puesto/base_pdf.html' %}
+{% block title %}Historial de visitas{% endblock %}
+{% block styles %}
+<style>
+    @page { size: A4 landscape; margin: 1.2cm; }
+    table { font-size: 8px; }
+    th, td { padding: 5px; }
+</style>
+{% endblock %}
+{% block content %}
+<h1>Historial de visitas</h1>
+<div class="fecha-reporte">Reporte generado el: {% now "d/m/Y H:i" %}</div>
+<table>
+    <thead>
+        <tr>
+            <th>Visitante</th>
+            <th>DNI</th>
+            <th>Destino</th>
+            <th>Autoriza</th>
+            <th>Entrada</th>
+            <th>Salida</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for visita in registros %}
+        <tr>
+            <td>{{ visita.nombre }} {{ visita.apellido }}</td>
+            <td>{{ visita.dni }}</td>
+            <td>{{ visita.destino }}</td>
+            <td>{{ visita.autoriza_nombre }} (Legajo {{ visita.autoriza_legajo }})</td>
+            <td>{{ visita.fecha_ingreso|date:"d/m/Y H:i" }}<br>{{ visita.agente_ingreso.get_full_name|default:"—" }}</td>
+            <td>{{ visita.fecha_salida|date:"d/m/Y H:i"|default:"En el edificio" }}<br>{{ visita.agente_salida.get_full_name|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6">No se encontraron visitas.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

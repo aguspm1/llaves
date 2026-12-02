@@ -1,0 +1,77 @@
+{% extends 'puesto/base_pdf.html' %}
+{% block title %}Reporte de fajas{% endblock %}
+{% block styles %}
+<style>
+    @page { size: A4 landscape; margin: 1cm; }
+    h1 { margin-bottom: 4px; font-size: 16px; }
+    .fecha-reporte { margin-bottom: 10px; font-size: 8px; }
+    .contenedor-tabla-reporte-fajas { width: 100%; }
+    .tabla-reporte-fajas {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 6.5px;
+    }
+    .tabla-reporte-fajas th,
+    .tabla-reporte-fajas td {
+        border: 1px solid #d8dee8;
+        padding: 3px 2px;
+        vertical-align: top;
+        text-align: left;
+        word-wrap: break-word;
+    }
+    .tabla-reporte-fajas thead th {
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 6px;
+        font-weight: bold;
+        text-align: center;
+        text-transform: uppercase;
+    }
+    .tabla-reporte-fajas .encabezados-grupo-fajas th {
+        background: #7a2828;
+        color: #fff;
+        font-size: 11px;
+        padding: 4px;
+    }
+    .tabla-reporte-fajas .encabezado-numero-faja,
+    .tabla-reporte-fajas .celda-numero-faja {
+        text-align: center;
+    }
+    .tabla-reporte-fajas .celda-numero-faja {
+        color: #7a2828;
+        font-size: 9px;
+        font-weight: bold;
+    }
+    .tabla-reporte-fajas .fecha-faja {
+        white-space: nowrap;
+        font-size: 7px;
+        font-weight: bold;
+    }
+    .tabla-reporte-fajas td small {
+        display: block;
+        font-size: 5.5px;
+        margin-top: 2px;
+    }
+    .tabla-reporte-fajas .sin-registros-reporte-fajas {
+        text-align: center;
+        font-size: 8px;
+    }
+    .tabla-reporte-fajas tbody tr:nth-child(even) { background: #f8fafc; }
+    .tabla-reporte-fajas .col-fecha-clausura { width: 8%; }
+    .tabla-reporte-fajas .col-lugar-clausura { width: 11%; }
+    .tabla-reporte-fajas .col-motivo-clausura { width: 14%; }
+    .tabla-reporte-fajas .col-solicitante-clausura { width: 11%; }
+    .tabla-reporte-fajas .col-agente-clausura { width: 10%; }
+    .tabla-reporte-fajas .col-numero-faja { width: 6%; }
+    .tabla-reporte-fajas .col-fecha-apertura { width: 8%; }
+    .tabla-reporte-fajas .col-motivo-apertura { width: 14%; }
+    .tabla-reporte-fajas .col-solicitante-apertura { width: 9%; }
+    .tabla-reporte-fajas .col-agente-apertura { width: 9%; }
+</style>
+{% endblock %}
+{% block content %}
+<h1>Reporte de fajas</h1>
+<div class="fecha-reporte">Reporte generado el: {% now "d/m/Y H:i" %}</div>
+{% include 'puesto/_tabla_reporte_fajas.html' %}
+{% endblock %}

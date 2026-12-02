@@ -1,0 +1,81 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Control de visitas | Seguridad{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+{% include 'puesto/_sidebar.html' with vista_activa='control_visitas' %}
+
+<main class="contenido-principal">
+    <header class="cabecera-pagina">
+        <div>
+            <h2>Control de visitas</h2>
+            <p class="subtitulo-pagina">Ingresos y salidas | {{ puesto_actual }}</p>
+        </div>
+        <a href="{% url 'historial_visitas' %}" class="btn-secundario">Ver historial</a>
+    </header>
+
+    {% if solo_lectura_global %}
+    <div class="aviso-solo-lectura">
+        Vista de consulta. Para registrar ingresos y salidas, elija un puesto operativo.
+    </div>
+    {% endif %}
+
+    {% if operaciones_habilitadas %}
+    <section class="tarjeta-form" style="margin-bottom: 24px;">
+        <h3>Registrar ingreso</h3>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="ingresar">
+            {% for field in form_visita %}
+            <div class="campo-form">
+                {{ field.label_tag }}
+                {{ field }}
+                {% if field.errors %}<span class="error">{{ field.errors|striptags }}</span>{% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="btn-primario">Registrar entrada</button>
+        </form>
+    </section>
+    {% endif %}
+
+    <section class="contenedor-tabla">
+        <div class="cabecera-tabla-acciones">
+            <h3>Visitas presentes ({{ visitas_presentes|length }})</h3>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Visitante</th>
+                    <th>DNI</th>
+                    <th>Destino</th>
+                    <th>Autoriza</th>
+                    <th>Ingreso</th>
+                    {% if operaciones_habilitadas %}<th>Acción</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for visita in visitas_presentes %}
+                <tr>
+                    <td>{{ visita.nombre }} {{ visita.apellido }}</td>
+                    <td>{{ visita.dni }}</td>
+                    <td>{{ visita.destino }}</td>
+                    <td>{{ visita.autoriza_nombre }}<br><small>Legajo {{ visita.autoriza_legajo }}</small></td>
+                    <td>{{ visita.fecha_ingreso|date:"d/m/Y H:i" }}<br><small>{{ visita.agente_ingreso.get_full_name|default:"—" }}</small></td>
+                    {% if operaciones_habilitadas %}
+                    <td>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="retirar">
+                            <input type="hidden" name="visita_id" value="{{ visita.id }}">
+                            <button type="submit" class="btn-secundario btn-pequeno">Registrar salida</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="{% if operaciones_habilitadas %}6{% else %}5{% endif %}" class="mensaje-vacio">No hay visitas presentes.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</main>
+{% endblock %}

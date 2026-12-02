@@ -31,6 +31,9 @@ class PuestoSeguridad(models.Model):
     modulo_llaves = models.BooleanField(default=False)
     modulo_bicicletero = models.BooleanField(default=False)
     modulo_automotor = models.BooleanField(default=False)
+    modulo_actas = models.BooleanField(default=False)
+    modulo_visitas = models.BooleanField(default=False)
+    modulo_fajas = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.nombre} ({self.edificio.nombre})"
@@ -371,6 +374,87 @@ class RegistroBicicletero(models.Model):
                 name='bicicletero_numero_activo_unico',
             ),
         ]
+
+
+class RegistroVisita(models.Model):
+    nombre = models.CharField(max_length=100)
+    apellido = models.CharField(max_length=100)
+    dni = models.CharField(max_length=20)
+    destino = models.CharField(max_length=250)
+    autoriza_nombre = models.CharField(max_length=150)
+    autoriza_legajo = models.CharField(max_length=50)
+    agente_ingreso = models.ForeignKey(
+        Usuario, related_name='ingresos_visitas_registrados',
+        on_delete=models.SET_NULL, null=True,
+    )
+    puesto_ingreso = models.ForeignKey(
+        PuestoSeguridad, related_name='visitas_ingresadas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    fecha_ingreso = models.DateTimeField(auto_now_add=True)
+    agente_salida = models.ForeignKey(
+        Usuario, related_name='salidas_visitas_registradas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    puesto_salida = models.ForeignKey(
+        PuestoSeguridad, related_name='visitas_retiradas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    fecha_salida = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-fecha_ingreso']
+
+
+class RegistroFaja(models.Model):
+    ESTADO_COLOCADA = 'COLOCADA'
+    ESTADO_RETIRADA = 'RETIRADA'
+    ESTADO_VIOLADA = 'VIOLADA'
+    ESTADO_CHOICES = [
+        (ESTADO_COLOCADA, 'Colocada'),
+        (ESTADO_RETIRADA, 'Retirada'),
+        (ESTADO_VIOLADA, 'Violada'),
+    ]
+
+    numero = models.CharField(max_length=50, unique=True)
+    lugar = models.CharField(max_length=250)
+    motivo_colocacion = models.TextField()
+    solicita_colocacion_nombre = models.CharField(max_length=150)
+    solicita_colocacion_legajo = models.CharField(max_length=50)
+    agente_colocacion = models.ForeignKey(
+        Usuario, related_name='fajas_colocadas',
+        on_delete=models.SET_NULL, null=True,
+    )
+    puesto_colocacion = models.ForeignKey(
+        PuestoSeguridad, related_name='fajas_colocadas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    fecha_colocacion = models.DateTimeField(auto_now_add=True)
+    estado = models.CharField(
+        max_length=12, choices=ESTADO_CHOICES, default=ESTADO_COLOCADA
+    )
+    motivo_apertura = models.TextField(blank=True)
+    solicita_apertura_nombre = models.CharField(max_length=150, blank=True)
+    solicita_apertura_legajo = models.CharField(max_length=50, blank=True)
+    agente_apertura = models.ForeignKey(
+        Usuario, related_name='fajas_abiertas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    puesto_apertura = models.ForeignKey(
+        PuestoSeguridad, related_name='fajas_abiertas',
+        on_delete=models.SET_NULL, null=True, blank=True,
+    )
+    fecha_apertura = models.DateTimeField(null=True, blank=True)
+    reemplaza = models.ForeignKey(
+        'self', related_name='reemplazos',
+        on_delete=models.PROTECT, null=True, blank=True,
+    )
+
+    class Meta:
+        ordering = ['-fecha_colocacion']
+
+    def __str__(self):
+        return self.numero
 
 
 class Auto(models.Model):

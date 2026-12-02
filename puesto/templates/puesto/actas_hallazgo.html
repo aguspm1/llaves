@@ -1,5 +1,5 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Actas de hallazgo | Recepción{% endblock %}
+{% block title %}Actas de hallazgo | Seguridad{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
     {% include 'puesto/_sidebar.html' with vista_activa='actas_hallazgo' titulo_sidebar='Seguridad' %}
@@ -20,7 +20,7 @@
             <h3>Registrar un objeto hallado</h3>
             <p class="subtitulo-seccion">
                 Completá la información del objeto y el lugar donde lo encontraste.
-                La jefatura recibirá el acta para gestionar su entrega a Administración.
+                La jefatura recibirá el acta para gestionar su entrega a División Administrativa.
             </p>
             <form method="post">
                 {% csrf_token %}
@@ -32,6 +32,7 @@
                     {% if field.errors %}
                     <div class="errores-campo">{{ field.errors }}</div>
                     {% endif %}
+
                 </div>
                 {% endfor %}
                 <button type="submit" class="btn-primario">Registrar hallazgo</button>
@@ -40,9 +41,9 @@
         {% endif %}
 
         <section class="tarjeta-form busqueda-actas-hallazgo">
-            <h3>Buscar objetos vigentes</h3>
+            <h3>Buscar actas</h3>
             <p class="subtitulo-seccion">
-                Buscá por descripción o lugar. Por defecto aparecen objetos recibidos por Administración
+                Buscá por descripción o lugar. Por defecto aparecen objetos recibidos por División Administrativa
                 o resguardados que todavía no fueron entregados ni vencieron.
             </p>
             <form method="get" class="form-busqueda-actas">
@@ -55,7 +56,6 @@
                         value="{{ termino_busqueda }}"
                         class="input-formulario"
                         placeholder="Por ejemplo: bufanda"
-                        required
                     >
                 </div>
                 <label class="opcion-historial-actas">
@@ -63,13 +63,14 @@
                     Incluir actas pendientes, vencidas o entregadas
                 </label>
                 <button type="submit" class="btn-primario">Buscar actas</button>
-                {% if termino_busqueda %}
+                <a class="btn-secundario" href="{% url 'actas_hallazgo' %}?historial=1">Ver todas las actas</a>
+                {% if termino_busqueda or incluir_historial %}
                 <a class="btn-secundario" href="{% url 'actas_hallazgo' %}">Limpiar búsqueda</a>
                 {% endif %}
             </form>
         </section>
 
-        {% if termino_busqueda or jefatura or administracion %}
+        {% if termino_busqueda or jefatura or administracion or incluir_historial %}
         {% if termino_busqueda %}
         <p class="subtitulo-pagina resultados-busqueda-actas">
             {% if incluir_historial %}
@@ -78,8 +79,11 @@
             {{ actas.paginator.count }} actas vigentes encontradas para “{{ termino_busqueda }}”.
             {% endif %}
         </p>
+        {% elif incluir_historial %}
+        <h3 class="titulo-lista-actas">Todas las actas</h3>
+        <p class="subtitulo-pagina resultados-busqueda-actas">{{ actas.paginator.count }} actas en el historial.</p>
         {% elif jefatura %}
-        <h3 class="titulo-lista-actas">Actas pendientes de entrega a Administración</h3>
+        <h3 class="titulo-lista-actas">Actas pendientes de entrega a División Administrativa</h3>
         {% elif administracion %}
         <h3 class="titulo-lista-actas">Actas recibidas pendientes de gestión</h3>
         {% endif %}
@@ -117,7 +121,7 @@
                 <section class="seguimiento-acta-hallazgo">
                     {% if acta.fecha_entrega_administracion %}
                     <p>
-                        <strong>Recibido por Administración:</strong>
+                        <strong>Recibido por División Administrativa:</strong>
                         {{ acta.fecha_entrega_administracion|date:"d/m/Y H:i" }}
                         {% if acta.entregado_administracion_por %}
                             — {{ acta.entregado_administracion_por.get_full_name }}
@@ -145,7 +149,7 @@
                         <input type="hidden" name="accion" value="entregar_administracion">
                         <input type="hidden" name="acta_id" value="{{ acta.id }}">
                         <button type="submit" class="btn-primario">
-                            Confirmar entrega a Administración
+                            Confirmar entrega a División Administrativa
                         </button>
                     </form>
                     {% endif %}
@@ -190,7 +194,7 @@
                 No se encontraron objetos vigentes que coincidan con la búsqueda.
                 {% endif %}
                 {% elif jefatura %}
-                No hay actas pendientes de entrega a Administración.
+                No hay actas pendientes de entrega a División Administrativa.
                 {% elif administracion %}
                 No hay actas recibidas pendientes de gestión.
                 {% endif %}

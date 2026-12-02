@@ -64,7 +64,10 @@
                                                     {% if puesto.modulo_llaves %}<small>Llaves</small>{% endif %}
                                                     {% if puesto.modulo_bicicletero %}<small>Bicicletero</small>{% endif %}
                                                     {% if puesto.modulo_automotor %}<small>Automotor</small>{% endif %}
-                                                    {% if not puesto.modulo_llaves and not puesto.modulo_bicicletero and not puesto.modulo_automotor %}<small>Sin módulos</small>{% endif %}
+                                                    {% if puesto.modulo_actas %}<small>Actas</small>{% endif %}
+                                                    {% if puesto.modulo_visitas %}<small>Visitas</small>{% endif %}
+                                                    {% if puesto.modulo_fajas %}<small>Fajas</small>{% endif %}
+                                                    {% if not puesto.modulo_llaves and not puesto.modulo_bicicletero and not puesto.modulo_automotor and not puesto.modulo_actas and not puesto.modulo_visitas and not puesto.modulo_fajas %}<small>Sin módulos</small>{% endif %}
                                                 </span>
                                                 <a href="{% url 'editar_puesto' puesto.id %}" class="link-accion chip-link">Editar</a>
                                                 {% if not vinculacion.compartido %}

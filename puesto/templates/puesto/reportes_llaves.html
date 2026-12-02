@@ -1,42 +1,8 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Incidentes de llaves | Recepción{% endblock %}
+{% block title %}Incidentes de llaves | Seguridad{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
-    <nav class="sidebar">
-        <div>
-            <h2 class="logo">Recepción</h2>
-            <div class="menu-links">
-                {% include 'puesto/_selector_puesto_sidebar.html' %}
-                <a href="{% url 'dashboard' %}">Tablero de llaves</a>
-                <div class="menu-historial">
-                    <button class="menu-historial-toggle" type="button" aria-expanded="false" aria-controls="submenu-actas">
-                        Actas
-                    </button>
-                    <div class="submenu-historial" id="submenu-actas" hidden>
-                        <a href="{% url 'actas_hallazgo' %}">Acta de hallazgo</a>
-                    </div>
-                </div>
-                <div class="menu-historial">
-                    <button class="menu-historial-toggle" type="button" aria-expanded="true" aria-controls="submenu-historial">
-                        Historial
-                    </button>
-                    <div class="submenu-historial" id="submenu-historial">
-                        <a href="{% url 'historial_reportes_llaves' %}">Historial de incidentes</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="sidebar-inferior">
-            <div class="usuario-info">
-                <span>{{ user.first_name }} {{ user.last_name }}</span>
-                <small>Turno: {{ user.get_turno_display }}</small>
-            </div>
-            <form action="{% url 'logout' %}" method="POST">
-                {% csrf_token %}
-                <button type="submit" class="btn-cerrar">Cerrar Sesión</button>
-            </form>
-        </div>
-    </nav>
+    {% include 'puesto/_sidebar.html' with vista_activa='reportes_llaves' titulo_sidebar='Seguridad' %}
 
     <main class="contenido-principal">
         <header class="cabecera-pagina">

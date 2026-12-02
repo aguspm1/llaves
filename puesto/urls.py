@@ -12,6 +12,20 @@ urlpatterns = [
     path('historial-bicicletero/', views.historial_bicicletero, name='historial_bicicletero'),
     path('historial-automotor/', views.historial_automotor, name='historial_automotor'),
     path('control-automotor/', views.control_automotor, name='control_automotor'),
+    path('control-visitas/', views.control_visitas, name='control_visitas'),
+    path('planilla-fajas/', views.planilla_fajas, name='planilla_fajas'),
+    path('reporte-fajas/', views.reporte_fajas, name='reporte_fajas'),
+    path(
+        'reporte-fajas/exportar-pdf/',
+        views.exportar_reporte_fajas_pdf,
+        name='exportar_reporte_fajas_pdf',
+    ),
+    path('historial-visitas/', views.historial_visitas, name='historial_visitas'),
+    path(
+        'historial-visitas/exportar-pdf/',
+        views.exportar_historial_visitas_pdf,
+        name='exportar_historial_visitas_pdf',
+    ),
     path(
         'historial-bicicletero/exportar-pdf/',
         views.exportar_historial_bicicletero_pdf,
@@ -49,6 +63,16 @@ urlpatterns = [
         name='historial_reportes_llaves',
     ),
     path('actas/hallazgo/', views.actas_hallazgo, name='actas_hallazgo'),
+    path(
+        'actas/violacion-fajas/',
+        views.actas_violacion_fajas,
+        name='actas_violacion_fajas',
+    ),
+    path(
+        'actas/violacion-fajas/<int:faja_id>/pdf/',
+        views.acta_violacion_faja_pdf,
+        name='acta_violacion_faja_pdf',
+    ),
     path(
         'actas/hallazgo/<int:acta_id>/pdf/',
         views.acta_hallazgo_pdf,

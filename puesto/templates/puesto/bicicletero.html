@@ -1,5 +1,5 @@
 {% extends 'puesto/base.html' %}
-{% block title %}Bicicletero | Recepción{% endblock %}
+{% block title %}Bicicletero | Seguridad{% endblock %}
 {% block body_class %}layout-dashboard{% endblock %}
 {% block content %}
 {% include 'puesto/_sidebar.html' with vista_activa='bicicletero' titulo_sidebar='Seguridad' %}
@@ -76,14 +76,19 @@
                     <div class="modal-cuerpo">
                         {% for field in form_entrega %}
                         {% if field.name != 'numero' %}
-                        <div class="campo-form">
+                    <div
+                        class="campo-form"
+                        {% if field.name == 'sector' %}id="campo-sector-entrega" {% if form_entrega.es_personal.value == 'False' %}hidden{% endif %}{% endif %}
+                    >
                             {{ field.label_tag }}
                             {{ field }}
+                        {% if field.name == 'sector' %}
+                        <p class="ayuda-form">El sector es obligatorio para el personal de la biblioteca.</p>
+                        {% endif %}
                             {{ field.errors }}
                         </div>
                         {% endif %}
                         {% endfor %}
-                        <p class="ayuda-form">El sector es obligatorio para el personal de la biblioteca.</p>
                     </div>
                     <div class="modal-pie">
                         <button type="button" class="btn-secundario" id="btn-cancelar-entrega">Cancelar</button>
@@ -131,6 +136,20 @@
             nombre.focus();
         });
     });
+
+    const selectorPersonal = document.getElementById('id_es_personal');
+    const campoSectorEntrega = document.getElementById('campo-sector-entrega');
+    const sectorEntrega = document.getElementById('id_sector');
+    if (selectorPersonal && campoSectorEntrega && sectorEntrega) {
+        const actualizarSectorEntrega = () => {
+            const esPersonal = selectorPersonal.value === 'True';
+            campoSectorEntrega.hidden = !esPersonal;
+            sectorEntrega.required = esPersonal;
+            if (!esPersonal) sectorEntrega.value = '';
+        };
+        selectorPersonal.addEventListener('change', actualizarSectorEntrega);
+        actualizarSectorEntrega();
+    }
 
     document.getElementById('btn-cancelar-entrega').addEventListener('click', () => {
         modalEntrega.classList.add('oculto');

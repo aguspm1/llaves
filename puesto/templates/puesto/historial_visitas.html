@@ -1,0 +1,94 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Historial de visitas | Seguridad{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+{% include 'puesto/_sidebar.html' with vista_activa='historial_visitas' %}
+
+<main class="contenido-principal">
+    <header class="cabecera-pagina">
+        <div>
+            <h2>Historial de visitas</h2>
+            <p class="subtitulo-pagina">Ingresos y salidas | {{ puesto_actual }}</p>
+        </div>
+        <div style="display:flex; gap:12px;">
+            <a href="{% url 'control_visitas' %}" class="btn-secundario">Volver al control</a>
+            {% if user.puede_descargar_historial %}
+            <a href="{% url 'exportar_historial_visitas_pdf' %}{% if export_query %}?{{ export_query }}{% endif %}" class="btn-primario">Exportar PDF</a>
+            {% endif %}
+        </div>
+    </header>
+
+    <form method="get" class="tarjeta-form" style="margin-bottom:24px;">
+        <div class="grilla-filtros">
+            <div class="campo-form">
+                <label for="visitante">Visitante o DNI</label>
+                <input type="search" id="visitante" name="visitante" value="{{ visitante }}" placeholder="Nombre, apellido o DNI">
+            </div>
+            <div class="campo-form">
+                <label for="legajo_autoriza">Legajo de quien autoriza</label>
+                <input type="search" id="legajo_autoriza" name="legajo_autoriza" value="{{ legajo_autoriza }}" placeholder="Número de legajo">
+            </div>
+            <div class="campo-form">
+                <label for="fecha_inicio">Desde la fecha de ingreso</label>
+                <input type="date" id="fecha_inicio" name="fecha_inicio" value="{{ fecha_inicio }}">
+            </div>
+            <div class="campo-form">
+                <label for="fecha_fin">Hasta la fecha de ingreso</label>
+                <input type="date" id="fecha_fin" name="fecha_fin" value="{{ fecha_fin }}">
+            </div>
+            <div class="campo-form">
+                <label for="estado">Estado</label>
+                <select id="estado" name="estado" class="input-formulario">
+                    <option value="">Todos</option>
+                    <option value="presentes" {% if estado == 'presentes' %}selected{% endif %}>Presentes en el edificio</option>
+                    <option value="retiradas" {% if estado == 'retiradas' %}selected{% endif %}>Ya retiradas</option>
+                </select>
+            </div>
+        </div>
+        <div class="acciones-filtros">
+            <a href="{% url 'historial_visitas' %}" class="btn-secundario">Limpiar filtros</a>
+            <button type="submit" class="btn-primario">Aplicar filtros</button>
+        </div>
+    </form>
+
+    <section class="contenedor-tabla">
+        <div class="cabecera-tabla-acciones">
+            <h3>Movimientos registrados ({{ page_obj.paginator.count }})</h3>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Visitante</th>
+                    <th>DNI</th>
+                    <th>Destino</th>
+                    <th>Autoriza</th>
+                    <th>Entrada</th>
+                    <th>Salida</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for visita in page_obj %}
+                <tr>
+                    <td>{{ visita.nombre }} {{ visita.apellido }}</td>
+                    <td>{{ visita.dni }}</td>
+                    <td>{{ visita.destino }}</td>
+                    <td>{{ visita.autoriza_nombre }}<br><small>Legajo {{ visita.autoriza_legajo }}</small></td>
+                    <td>{{ visita.fecha_ingreso|date:"d/m/Y H:i" }}<br><small>{{ visita.agente_ingreso.get_full_name|default:"—" }}</small></td>
+                    <td>{{ visita.fecha_salida|date:"d/m/Y H:i"|default:"En el edificio" }}<br><small>{{ visita.agente_salida.get_full_name|default:"—" }}</small></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="mensaje-vacio">No hay visitas registradas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="paginacion">
+        {% if page_obj.has_previous %}<a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}<a class="btn-secundario" href="?{% if filtros_query %}{{ filtros_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>{% endif %}
+    </nav>
+    {% endif %}
+</main>
+{% endblock %}

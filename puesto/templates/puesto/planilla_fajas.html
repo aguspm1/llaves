@@ -1,0 +1,174 @@
+{% extends 'puesto/base.html' %}
+{% block title %}Planilla de fajas | Seguridad{% endblock %}
+{% block body_class %}layout-dashboard{% endblock %}
+{% block content %}
+{% include 'puesto/_sidebar.html' with vista_activa='planilla_fajas' %}
+
+<main class="contenido-principal">
+    <header class="cabecera-pagina">
+        <div>
+            <h2>Planilla de fajas</h2>
+            <p class="subtitulo-pagina">Clausuras y aperturas | {{ puesto_actual }}</p>
+        </div>
+        {% if user.es_admin or user.es_jefatura_operativa %}
+        <a href="{% url 'reporte_fajas' %}" class="btn-secundario">Ver reporte</a>
+        {% endif %}
+    </header>
+
+    <section class="tarjeta-form" style="margin-bottom:24px;">
+        <h3>Buscar número de faja</h3>
+        <form method="get" class="form-busqueda-actas">
+            <div class="campo-form">
+                <label for="numero-faja">Número de faja</label>
+                <input id="numero-faja" type="search" name="numero" value="{{ numero_busqueda }}" class="input-formulario" required>
+            </div>
+            <button type="submit" class="btn-primario">Buscar</button>
+        </form>
+    </section>
+
+    {% if numero_registrado_en_otro_puesto %}
+    <div class="aviso-solo-lectura" role="status">
+        Ese número está registrado en otro puesto y no puede modificarse desde aquí.
+    </div>
+    {% elif numero_busqueda and faja_seleccionada %}
+        {% if faja_seleccionada.estado == 'COLOCADA' %}
+        <section class="tarjeta-form" style="margin-bottom:24px;">
+            <h3>Faja {{ faja_seleccionada.numero }} colocada</h3>
+            <p><strong>Lugar:</strong> {{ faja_seleccionada.lugar }}</p>
+            <p><strong>Motivo:</strong> {{ faja_seleccionada.motivo_colocacion }}</p>
+            <p><strong>Solicitada por:</strong> {{ faja_seleccionada.solicita_colocacion_nombre }} · Legajo {{ faja_seleccionada.solicita_colocacion_legajo }}</p>
+            <p><strong>Fecha de colocación:</strong> {{ faja_seleccionada.fecha_colocacion|date:"d/m/Y H:i" }}</p>
+            {% if faja_seleccionada.reemplaza %}
+            <p><strong>Reemplaza a la faja:</strong> {{ faja_seleccionada.reemplaza.numero }}</p>
+            {% endif %}
+
+            {% if operaciones_habilitadas %}
+            <hr style="margin:20px 0; border:0; border-top:1px solid var(--color-borde);">
+            <h3>Registrar apertura</h3>
+            <p class="subtitulo-seccion">Si la faja estaba violada y no conoce el motivo o quién solicitó la apertura, puede dejar esos campos vacíos. El número de reemplazo sigue siendo obligatorio.</p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="abrir">
+                <input type="hidden" name="faja_id" value="{{ faja_seleccionada.id }}">
+                <input type="hidden" name="numero_actual" value="{{ faja_seleccionada.numero }}">
+                {% for field in form_abrir %}
+                <div class="campo-form" {% if field.name == 'numero_reemplazo' %}id="contenedor-numero-reemplazo" {% if not form_abrir.violada.value %}hidden{% endif %}{% endif %}>
+                    {% if field.name == 'violada' %}
+                    <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+                    {% else %}
+                    {{ field.label_tag }}{{ field }}
+                    {% endif %}
+                    {% if field.errors %}<span class="error">{{ field.errors|striptags }}</span>{% endif %}
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn-primario">Registrar apertura</button>
+            </form>
+            {% endif %}
+        </section>
+        {% else %}
+        <div class="aviso-solo-lectura" role="status">
+            La faja {{ faja_seleccionada.numero }} ya no está colocada.
+            Estado: <strong>{{ faja_seleccionada.get_estado_display }}</strong>.
+            {% if faja_seleccionada.fecha_apertura %}Apertura: {{ faja_seleccionada.fecha_apertura|date:"d/m/Y H:i" }}.{% endif %}
+            {% for reemplazo in faja_seleccionada.reemplazos.all %}
+            Reemplazada por la faja {{ reemplazo.numero }}.
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% elif form_colocar %}
+    <section class="tarjeta-form" style="margin-bottom:24px;">
+        <h3>La faja {{ numero_busqueda }} no está registrada</h3>
+        {% if operaciones_habilitadas %}
+        <p class="subtitulo-seccion">
+            Completá los datos de la clausura. Si estás reemplazando una faja que
+            figura colocada, seleccionala para registrar su retiro aunque el lugar
+            tenga otro nombre en esta nueva colocación.
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="colocar">
+            {% for field in form_colocar %}
+            <div
+                class="campo-form"
+                {% if field.name == 'motivo_retiro' %}id="contenedor-motivo-retiro"{% endif %}
+                {% if field.name == 'legajo_solicitante_retiro' %}id="contenedor-legajo-retiro"{% endif %}
+                {% if field.name == 'motivo_retiro' or field.name == 'legajo_solicitante_retiro' %}
+                    {% if form_colocar.faja_anterior.value != 'ninguna' and form_colocar.faja_anterior.value %}{% else %}hidden{% endif %}
+                {% endif %}
+            >
+                {{ field.label_tag }}{{ field }}
+                {% if field.help_text %}<p class="subtitulo-seccion">{{ field.help_text }}</p>{% endif %}
+                {% if field.errors %}<span class="error">{{ field.errors|striptags }}</span>{% endif %}
+            </div>
+            {% endfor %}
+            <button type="submit" class="btn-primario">Registrar colocación</button>
+        </form>
+        {% else %}
+        <p class="subtitulo-seccion">Solo un agente con un puesto operativo puede registrar la colocación de una faja.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="contenedor-tabla">
+        <div class="cabecera-tabla-acciones">
+            <h3>Fajas del puesto</h3>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Número</th>
+                    <th>Lugar</th>
+                    <th>Estado</th>
+                    <th>Colocación</th>
+                    <th>Acceso</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for faja in fajas %}
+                <tr>
+                    <td>{{ faja.numero }}</td>
+                    <td>{{ faja.lugar }}</td>
+                    <td>{{ faja.get_estado_display }}</td>
+                    <td>{{ faja.fecha_colocacion|date:"d/m/Y H:i" }}<br><small>{{ faja.agente_colocacion.get_full_name|default:"—" }}</small></td>
+                    <td><a href="{% url 'planilla_fajas' %}?numero={{ faja.numero|urlencode }}" class="btn-secundario btn-pequeno">Ver faja</a></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="mensaje-vacio">No hay fajas registradas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const checkboxViolada = document.getElementById('id_violada');
+    const contenedorReemplazo = document.getElementById('contenedor-numero-reemplazo');
+    if (checkboxViolada && contenedorReemplazo) {
+        const actualizarReemplazo = () => {
+            contenedorReemplazo.hidden = !checkboxViolada.checked;
+        };
+        checkboxViolada.addEventListener('change', actualizarReemplazo);
+        actualizarReemplazo();
+    }
+
+    const selectorFajaAnterior = document.getElementById('id_faja_anterior');
+    const contenedorMotivoRetiro = document.getElementById('contenedor-motivo-retiro');
+    const contenedorLegajoRetiro = document.getElementById('contenedor-legajo-retiro');
+    if (selectorFajaAnterior && contenedorMotivoRetiro && contenedorLegajoRetiro) {
+        const motivoRetiro = document.getElementById('id_motivo_retiro');
+        const legajoRetiro = document.getElementById('id_legajo_solicitante_retiro');
+        const actualizarDatosRetiro = () => {
+            const requiereRetiro = selectorFajaAnterior.value
+                && selectorFajaAnterior.value !== 'ninguna';
+            contenedorMotivoRetiro.hidden = !requiereRetiro;
+            contenedorLegajoRetiro.hidden = !requiereRetiro;
+            motivoRetiro.required = Boolean(requiereRetiro);
+            legajoRetiro.required = Boolean(requiereRetiro);
+        };
+        selectorFajaAnterior.addEventListener('change', actualizarDatosRetiro);
+        actualizarDatosRetiro();
+    }
+</script>
+{% endblock %}

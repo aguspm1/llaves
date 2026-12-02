@@ -3,12 +3,14 @@ from io import BytesIO
 import json
 from unittest.mock import patch
 
+from django.contrib import admin
 from django.contrib.messages import get_messages
 from django.db import IntegrityError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
+from pypdf import PdfReader
 
 from .forms import AutorizadoForm, RegistroUsuarioForm
 from .models import (
@@ -22,7 +24,9 @@ from .models import (
     PuestoSeguridad,
     RegistroAutomotor,
     RegistroBicicletero,
+    RegistroFaja,
     RegistroMovimiento,
+    RegistroVisita,
     ReporteLlave,
     Usuario,
 )
@@ -1817,6 +1821,7 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertFalse(puesto.modulo_llaves)
         self.assertFalse(puesto.modulo_bicicletero)
         self.assertFalse(puesto.modulo_automotor)
+        self.assertFalse(puesto.modulo_actas)
 
         respuesta = self.client.post(
             reverse('editar_puesto', args=[puesto.id]),
@@ -1825,6 +1830,7 @@ class ConfiguracionPersonalTests(TestCase):
                 'edificio': self.edificio.id,
                 'modulo_bicicletero': 'on',
                 'modulo_automotor': 'on',
+                'modulo_actas': 'on',
             },
         )
 
@@ -1833,6 +1839,7 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertFalse(puesto.modulo_llaves)
         self.assertTrue(puesto.modulo_bicicletero)
         self.assertTrue(puesto.modulo_automotor)
+        self.assertTrue(puesto.modulo_actas)
 
     def test_puesto_compartido_aparece_en_edificio_adicional(self):
         edificio_adicional = Edificio.objects.create(
@@ -2045,6 +2052,474 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertContains(respuesta, 'Personal Visible')
         self.assertNotContains(respuesta, 'Personal Archivado')
         self.assertContains(respuesta, 'aria-expanded="false"')
+
+
+class ControlVisitasTests(TestCase):
+    def setUp(self):
+        self.edificio = Edificio.objects.create(nombre='Edificio Visitas')
+        self.puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto Visitas',
+            edificio=self.edificio,
+            modulo_visitas=True,
+        )
+        self.agente = Usuario.objects.create_user(
+            dni='visitas-agente',
+            first_name='Agente',
+            last_name='Visitas',
+            password='visitas-agente',
+        )
+        self.autoriza = Usuario.objects.create_user(
+            dni='visitas-autorizante',
+            first_name='Persona',
+            last_name='Autoriza',
+            password='visitas-autorizante',
+            legajo='VIS-001',
+        )
+        self.admin = Usuario.objects.create_user(
+            dni='visitas-admin',
+            first_name='Admin',
+            last_name='Visitas',
+            password='visitas-admin',
+            es_admin=True,
+            is_staff=True,
+        )
+        sesion = self.client.session
+        sesion['puesto_id'] = self.puesto.id
+        sesion.save()
+
+    def test_registra_entrada_salida_y_pdf(self):
+        self.client.force_login(self.agente)
+        respuesta = self.client.post(reverse('control_visitas'), {
+            'accion': 'ingresar',
+            'nombre': 'Visitante',
+            'apellido': 'Prueba',
+            'dni': '30123456',
+            'destino': 'Oficina Central',
+            'legajo_autoriza': 'VIS-001',
+        })
+        self.assertRedirects(respuesta, reverse('control_visitas'))
+
+        visita = RegistroVisita.objects.get()
+        self.assertEqual(visita.nombre, 'Visitante')
+        self.assertEqual(visita.autoriza_legajo, 'VIS-001')
+        self.assertEqual(visita.autoriza_nombre, 'Persona Autoriza')
+        self.assertIsNone(visita.fecha_salida)
+
+        respuesta = self.client.post(reverse('control_visitas'), {
+            'accion': 'retirar',
+            'visita_id': visita.id,
+        })
+        self.assertRedirects(respuesta, reverse('control_visitas'))
+        visita.refresh_from_db()
+        self.assertIsNotNone(visita.fecha_salida)
+        self.assertEqual(visita.agente_salida, self.agente)
+
+    def test_legajo_inexistente_no_registra_ingreso(self):
+        self.client.force_login(self.agente)
+        respuesta = self.client.post(reverse('control_visitas'), {
+            'accion': 'ingresar',
+            'nombre': 'Visitante',
+            'apellido': 'Prueba',
+            'dni': '30123456',
+            'destino': 'Oficina Central',
+            'legajo_autoriza': 'NO-EXISTE',
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'No se encontró personal activo')
+        self.assertFalse(RegistroVisita.objects.exists())
+
+    def test_pdf_historial_funciona(self):
+        self.client.force_login(self.admin)
+        pdf = self.client.get(reverse('exportar_historial_visitas_pdf'))
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+    def test_historial_filtra_por_visitante_y_estado(self):
+        self.client.force_login(self.admin)
+        presente = RegistroVisita.objects.create(
+            nombre='Ana',
+            apellido='Presente',
+            dni='11111111',
+            destino='Recepción',
+            autoriza_nombre='Persona Autoriza',
+            autoriza_legajo='VIS-001',
+            puesto_ingreso=self.puesto,
+        )
+        retirada = RegistroVisita.objects.create(
+            nombre='Beto',
+            apellido='Retirado',
+            dni='22222222',
+            destino='Archivo',
+            autoriza_nombre='Persona Autoriza',
+            autoriza_legajo='VIS-001',
+            puesto_ingreso=self.puesto,
+            fecha_salida=timezone.now(),
+            puesto_salida=self.puesto,
+        )
+
+        presentes = self.client.get(reverse('historial_visitas'), {
+            'estado': 'presentes',
+        })
+        self.assertContains(presentes, 'Ana Presente')
+        self.assertNotContains(presentes, 'Beto Retirado')
+
+        por_dni = self.client.get(reverse('historial_visitas'), {
+            'visitante': '22222222',
+        })
+        self.assertContains(por_dni, 'Beto Retirado')
+        self.assertNotContains(por_dni, 'Ana Presente')
+
+        pdf = self.client.get(
+            reverse('exportar_historial_visitas_pdf'),
+            {'estado': 'presentes'},
+        )
+        self.assertEqual(pdf.status_code, 200)
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+    def test_historial_filtra_por_legajo_autorizante_y_rango_de_ingreso(self):
+        dentro = RegistroVisita.objects.create(
+            nombre='Visita',
+            apellido='Dentro',
+            dni='33333333',
+            destino='Oficina',
+            autoriza_nombre='Persona Autoriza',
+            autoriza_legajo='VIS-001',
+            puesto_ingreso=self.puesto,
+        )
+        fuera = RegistroVisita.objects.create(
+            nombre='Visita',
+            apellido='Fuera',
+            dni='44444444',
+            destino='Oficina',
+            autoriza_nombre='Otra Persona',
+            autoriza_legajo='VIS-002',
+            puesto_ingreso=self.puesto,
+        )
+        RegistroVisita.objects.filter(pk=dentro.pk).update(
+            fecha_ingreso=timezone.make_aware(datetime(2026, 5, 15, 10, 0))
+        )
+        RegistroVisita.objects.filter(pk=fuera.pk).update(
+            fecha_ingreso=timezone.make_aware(datetime(2026, 4, 30, 10, 0))
+        )
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(reverse('historial_visitas'), {
+            'legajo_autoriza': 'VIS-001',
+            'fecha_inicio': '2026-05-01',
+            'fecha_fin': '2026-05-31',
+        })
+
+        self.assertContains(respuesta, 'Visita Dentro')
+        self.assertNotContains(respuesta, 'Visita Fuera')
+        self.assertContains(respuesta, 'name="legajo_autoriza"')
+        self.assertContains(respuesta, 'value="2026-05-01"')
+        self.assertContains(respuesta, 'value="2026-05-31"')
+
+
+class PlanillaFajasTests(TestCase):
+    def setUp(self):
+        self.edificio = Edificio.objects.create(nombre='Edificio Fajas')
+        self.puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto Fajas',
+            edificio=self.edificio,
+            modulo_fajas=True,
+        )
+        self.agente = Usuario.objects.create_user(
+            dni='fajas-agente',
+            first_name='Agente',
+            last_name='Fajas',
+            password='fajas-agente',
+        )
+        self.solicitante = Usuario.objects.create_user(
+            dni='fajas-solicitante',
+            first_name='Persona',
+            last_name='Solicitante',
+            password='fajas-solicitante',
+            legajo='FAJA-001',
+        )
+        self.client.force_login(self.agente)
+        sesion = self.client.session
+        sesion['puesto_id'] = self.puesto.id
+        sesion.save()
+
+    def datos_colocacion(self, numero='F-100'):
+        return {
+            'accion': 'colocar',
+            'numero': numero,
+            'lugar': 'Puerta del depósito',
+            'motivo_colocacion': 'No cierra correctamente.',
+            'legajo_solicitante': 'FAJA-001',
+            'faja_anterior': 'ninguna',
+        }
+
+    def test_colocar_nueva_faja_registra_retiro_anterior_aunque_cambie_el_lugar(self):
+        anterior = RegistroFaja.objects.create(
+            numero='15',
+            lugar='Puerta del baño',
+            motivo_colocacion='Clausura preventiva.',
+            solicita_colocacion_nombre='Persona Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+        )
+
+        respuesta = self.client.get(
+            reverse('planilla_fajas'), {'numero': '16'}
+        )
+        self.assertContains(respuesta, 'N.º 15 — Puerta del baño')
+
+        datos = self.datos_colocacion('16')
+        datos.update({
+            'lugar': 'Puerta del sanitario',
+            'faja_anterior': str(anterior.pk),
+            'motivo_retiro': 'Se retiró para habilitar el acceso.',
+            'legajo_solicitante_retiro': 'FAJA-001',
+        })
+        respuesta = self.client.post(reverse('planilla_fajas'), datos)
+
+        self.assertRedirects(
+            respuesta, reverse('planilla_fajas') + '?numero=16'
+        )
+        anterior.refresh_from_db()
+        nueva = RegistroFaja.objects.get(numero='16')
+        self.assertEqual(anterior.estado, RegistroFaja.ESTADO_RETIRADA)
+        self.assertEqual(
+            anterior.motivo_apertura,
+            'Se retiró para habilitar el acceso.',
+        )
+        self.assertEqual(anterior.solicita_apertura_legajo, 'FAJA-001')
+        self.assertEqual(nueva.reemplaza, anterior)
+        self.assertEqual(nueva.lugar, 'Puerta del sanitario')
+        self.assertEqual(nueva.estado, RegistroFaja.ESTADO_COLOCADA)
+
+    def test_al_registrar_nueva_faja_debe_declarar_si_reemplaza_otra(self):
+        anterior = RegistroFaja.objects.create(
+            numero='15',
+            lugar='Puerta del baño',
+            motivo_colocacion='Clausura preventiva.',
+            solicita_colocacion_nombre='Persona Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+        )
+        datos = self.datos_colocacion('16')
+        datos['faja_anterior'] = ''
+
+        respuesta = self.client.post(reverse('planilla_fajas'), datos)
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(
+            respuesta,
+            'Indique si la nueva faja reemplaza una que ya figura colocada.',
+        )
+        self.assertFalse(RegistroFaja.objects.filter(numero='16').exists())
+        anterior.refresh_from_db()
+        self.assertEqual(anterior.estado, RegistroFaja.ESTADO_COLOCADA)
+
+    def test_numero_nuevo_registra_clausura_y_numero_existente_abre(self):
+        respuesta = self.client.get(
+            reverse('planilla_fajas'), {'numero': 'F-100'}
+        )
+        self.assertContains(respuesta, 'La faja F-100 no está registrada')
+
+        respuesta = self.client.post(
+            reverse('planilla_fajas'), self.datos_colocacion()
+        )
+        self.assertRedirects(
+            respuesta, reverse('planilla_fajas') + '?numero=F-100'
+        )
+        faja = RegistroFaja.objects.get(numero='F-100')
+        self.assertEqual(faja.estado, RegistroFaja.ESTADO_COLOCADA)
+        self.assertEqual(faja.solicita_colocacion_legajo, 'FAJA-001')
+        self.assertEqual(faja.agente_colocacion, self.agente)
+
+        respuesta = self.client.post(reverse('planilla_fajas'), {
+            'accion': 'abrir',
+            'numero_actual': faja.numero,
+            'faja_id': faja.id,
+            'motivo_apertura': 'Reparación terminada.',
+            'legajo_solicitante': 'FAJA-001',
+            'violada': 'on',
+            'numero_reemplazo': 'F-101',
+        })
+        self.assertRedirects(respuesta, reverse('planilla_fajas'))
+        faja.refresh_from_db()
+        reemplazo = RegistroFaja.objects.get(numero='F-101')
+        self.assertEqual(faja.estado, RegistroFaja.ESTADO_VIOLADA)
+        self.assertEqual(faja.solicita_apertura_legajo, 'FAJA-001')
+        self.assertEqual(reemplazo.reemplaza, faja)
+        self.assertEqual(reemplazo.lugar, faja.lugar)
+        self.assertEqual(reemplazo.estado, RegistroFaja.ESTADO_COLOCADA)
+        historial_faja = self.client.get(
+            reverse('planilla_fajas'), {'numero': faja.numero}
+        )
+        self.assertEqual(historial_faja.status_code, 200)
+        self.assertContains(historial_faja, 'Violada')
+        self.assertContains(historial_faja, 'Reemplazada por la faja F-101')
+
+    def test_violacion_requiere_numero_nuevo_y_legajo_valido(self):
+        faja = RegistroFaja.objects.create(
+            numero='F-200',
+            lugar='Puerta principal',
+            motivo_colocacion='Clausura preventiva.',
+            solicita_colocacion_nombre='Persona Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+        )
+
+        respuesta = self.client.post(reverse('planilla_fajas'), {
+            'accion': 'abrir',
+            'numero_actual': faja.numero,
+            'faja_id': faja.id,
+            'motivo_apertura': 'Revisar el acceso.',
+            'legajo_solicitante': 'FAJA-001',
+            'violada': 'on',
+            'numero_reemplazo': '',
+        })
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Indique el número de la faja de reemplazo')
+        faja.refresh_from_db()
+        self.assertEqual(faja.estado, RegistroFaja.ESTADO_COLOCADA)
+
+    def test_legajo_invalido_no_registra_faja(self):
+        respuesta = self.client.post(
+            reverse('planilla_fajas'),
+            {
+                **self.datos_colocacion('F-300'),
+                'legajo_solicitante': 'NO-EXISTE',
+            },
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'No se encontró personal activo')
+        self.assertFalse(RegistroFaja.objects.exists())
+
+    def test_faja_violada_acepta_motivo_y_solicitante_desconocidos(self):
+        faja = RegistroFaja.objects.create(
+            numero='F-500',
+            lugar='Puerta del depósito',
+            motivo_colocacion='Clausura preventiva.',
+            solicita_colocacion_nombre='Persona Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+        )
+
+        respuesta = self.client.post(reverse('planilla_fajas'), {
+            'accion': 'abrir',
+            'numero_actual': faja.numero,
+            'faja_id': faja.id,
+            'motivo_apertura': '',
+            'legajo_solicitante': '',
+            'violada': 'on',
+            'numero_reemplazo': 'F-501',
+        })
+
+        self.assertRedirects(respuesta, reverse('planilla_fajas'))
+        faja.refresh_from_db()
+        self.assertEqual(faja.estado, RegistroFaja.ESTADO_VIOLADA)
+        self.assertEqual(faja.motivo_apertura, '')
+        self.assertEqual(faja.solicita_apertura_legajo, '')
+
+    def test_administracion_y_jefatura_pueden_ver_reporte_y_pdf(self):
+        RegistroFaja.objects.create(
+            numero='F-600',
+            lugar='Acceso lateral',
+            motivo_colocacion='Puerta sin cierre.',
+            solicita_colocacion_nombre='Persona Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+        )
+        faja_violada = RegistroFaja.objects.create(
+            numero='F-601',
+            lugar='Puerta del depósito',
+            motivo_colocacion='Cierre defectuoso.',
+            solicita_colocacion_nombre='Personal Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+            estado=RegistroFaja.ESTADO_VIOLADA,
+            fecha_apertura=timezone.now(),
+        )
+        RegistroFaja.objects.create(
+            numero='F-602',
+            lugar='Puerta del depósito',
+            motivo_colocacion='Reposición de seguridad por violación de faja.',
+            solicita_colocacion_nombre='Personal Solicitante',
+            solicita_colocacion_legajo='FAJA-001',
+            agente_colocacion=self.agente,
+            puesto_colocacion=self.puesto,
+            reemplaza=faja_violada,
+        )
+        RegistroFaja.objects.filter(numero='F-600').update(
+            fecha_colocacion=timezone.make_aware(
+                datetime(2026, 8, 17, 9, 0)
+            )
+        )
+        jefatura = Usuario.objects.create_user(
+            dni='fajas-jefatura',
+            first_name='Jefa',
+            last_name='Operativa',
+            password='fajas-jefatura',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        for usuario in (self.admin_user(), jefatura):
+            self.client.force_login(usuario)
+            reporte = self.client.get(reverse('reporte_fajas'))
+            self.assertEqual(reporte.status_code, 200)
+            self.assertContains(reporte, 'FAJA-001')
+            self.assertContains(reporte, 'Acceso lateral')
+            self.assertContains(reporte, 'Clausura')
+            self.assertContains(reporte, 'Apertura')
+            self.assertContains(reporte, 'Nro.<br>de faja')
+            self.assertContains(reporte, 'Motivo de apertura')
+            self.assertContains(reporte, 'F-601')
+            self.assertContains(reporte, 'Reemplaza a F-601')
+            self.assertContains(reporte, 'No informado')
+            pdf = self.client.get(reverse('exportar_reporte_fajas_pdf'))
+            self.assertEqual(pdf.status_code, 200)
+            self.assertTrue(pdf.content.startswith(b'%PDF'))
+            texto_pdf = ''.join(
+                pagina.extract_text() or ''
+                for pagina in PdfReader(BytesIO(pdf.content)).pages
+            )
+            self.assertIn('17/08/2026', texto_pdf)
+            self.assertIn('Reemplaza a F-601', texto_pdf)
+
+        self.client.force_login(self.agente)
+        self.assertEqual(
+            self.client.get(reverse('reporte_fajas')).status_code,
+            403,
+        )
+
+    def admin_user(self):
+        return Usuario.objects.create_user(
+            dni='fajas-admin',
+            first_name='Admin',
+            last_name='Fajas',
+            password='fajas-admin',
+            es_admin=True,
+            is_staff=True,
+        )
+
+    def test_administracion_no_ve_planilla_operativa_pero_conserva_reportes(self):
+        admin = self.admin_user()
+        self.client.force_login(admin)
+
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertNotContains(tablero, reverse('planilla_fajas'))
+        self.assertContains(tablero, reverse('reporte_fajas'))
+        self.assertContains(tablero, 'Actas')
+
+        respuesta = self.client.get(reverse('planilla_fajas'))
+        self.assertRedirects(respuesta, reverse('reporte_fajas'))
+
+        actas = self.client.get(reverse('actas_hallazgo'))
+        self.assertEqual(actas.status_code, 200)
+        self.assertNotContains(actas, 'Registrar un objeto hallado')
 
 
 class BicicleteroTests(TestCase):
@@ -2284,6 +2759,25 @@ class BicicleteroTests(TestCase):
         self.assertContains(
             respuesta, 'Indique el sector para personal de la biblioteca.'
         )
+
+    def test_sector_se_oculta_para_persona_que_no_es_personal(self):
+        respuesta = self.client.post(reverse('bicicletero'), {
+            'accion': 'entregar',
+            'numero': '1',
+            'nombre': '',
+            'apellido': 'Gómez',
+            'dni': '22334455',
+            'es_personal': 'False',
+            'sector': '',
+        })
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertRegex(
+            respuesta.content.decode(),
+            r'id="campo-sector-entrega"\s+hidden',
+        )
+        self.assertContains(respuesta, "selectorPersonal.value === 'True'")
+        self.assertFalse(RegistroBicicletero.objects.exists())
 
     def test_devolucion_reutiliza_datos_de_quien_retiro(self):
         RegistroBicicletero.objects.create(
@@ -2834,6 +3328,15 @@ class ActasHallazgoTests(TestCase):
             legajo='LEG-001',
             turno='MANANA',
         )
+        edificio_actas = Edificio.objects.create(nombre='Edificio Actas')
+        puesto_actas = PuestoSeguridad.objects.create(
+            nombre='Puesto Actas',
+            edificio=edificio_actas,
+            modulo_actas=True,
+        )
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto_actas.id
+        sesion.save()
         self.jefatura = Usuario.objects.create_user(
             dni='actas-jefatura',
             first_name='Jefa',
@@ -2877,6 +3380,8 @@ class ActasHallazgoTests(TestCase):
             modulo_llaves=True,
             modulo_bicicletero=True,
             modulo_automotor=True,
+            modulo_actas=True,
+            modulo_fajas=True,
         )
         self.client.force_login(self.agente)
         sesion = self.client.session
@@ -2889,6 +3394,139 @@ class ActasHallazgoTests(TestCase):
             self.assertContains(respuesta, reverse(ruta))
         self.assertContains(respuesta, 'Actas')
         self.assertContains(respuesta, 'Acta de hallazgo')
+        self.assertNotContains(respuesta, reverse('actas_violacion_fajas'))
+        self.assertNotContains(respuesta, 'Actas por violación de faja')
+
+        bicicletero = self.client.get(reverse('bicicletero'))
+        self.assertContains(bicicletero, reverse('bicicletero'))
+        self.assertContains(bicicletero, 'Bicicletero')
+
+    def test_actas_se_ocultan_y_bloquean_si_el_puesto_lo_saca(self):
+        puesto = PuestoSeguridad.objects.get(nombre='Puesto Actas')
+        puesto.modulo_actas = False
+        puesto.save(update_fields=['modulo_actas'])
+        self.client.force_login(self.agente)
+
+        respuesta = self.client.get(reverse('actas_hallazgo'))
+
+        self.assertRedirects(respuesta, reverse('dashboard'))
+        dashboard = self.client.get(reverse('dashboard'))
+        self.assertNotContains(dashboard, reverse('actas_hallazgo'))
+
+    def test_ver_todas_muestra_el_historial_sin_escribir_busqueda(self):
+        self.crear_acta(
+            numero=1,
+            estado=ActaHallazgo.ESTADO_PENDIENTE,
+        )
+        self.crear_acta(
+            numero=2,
+            estado=ActaHallazgo.ESTADO_ENTREGADO,
+        )
+        self.client.force_login(self.admin)
+
+        respuesta = self.client.get(
+            reverse('actas_hallazgo'),
+            {'historial': '1'},
+        )
+
+        self.assertContains(respuesta, 'Todas las actas')
+        self.assertContains(respuesta, 'Un objeto encontrado.')
+        self.assertContains(respuesta, 'Ver todas las actas')
+
+    def test_actas_por_violacion_estan_aparte_y_admin_puede_imprimirlas(self):
+        puesto = PuestoSeguridad.objects.get(nombre='Puesto Actas')
+        puesto.modulo_fajas = True
+        puesto.save(update_fields=['modulo_fajas'])
+        RegistroFaja.objects.create(
+            numero='FC-100',
+            lugar='Puerta del depósito',
+            motivo_colocacion='Cierre defectuoso.',
+            solicita_colocacion_nombre='Personal Solicitante',
+            solicita_colocacion_legajo='LEG-002',
+            agente_colocacion=self.agente,
+            puesto_colocacion=puesto,
+            estado=RegistroFaja.ESTADO_VIOLADA,
+            motivo_apertura='Se encontró el precinto cortado.',
+            solicita_apertura_nombre='Otra Persona',
+            solicita_apertura_legajo='LEG-003',
+            agente_apertura=self.agente,
+            fecha_apertura=timezone.now(),
+        )
+        RegistroFaja.objects.create(
+            numero='FC-101',
+            lugar='Acceso fuera del puesto',
+            motivo_colocacion='Cierre defectuoso.',
+            solicita_colocacion_nombre='Personal Solicitante',
+            solicita_colocacion_legajo='LEG-002',
+            agente_colocacion=self.agente,
+            estado=RegistroFaja.ESTADO_VIOLADA,
+        )
+        RegistroFaja.objects.create(
+            numero='FC-102',
+            lugar='Puerta lateral',
+            motivo_colocacion='Reparación pendiente.',
+            solicita_colocacion_nombre='Personal Solicitante',
+            solicita_colocacion_legajo='LEG-002',
+            agente_colocacion=self.agente,
+            puesto_colocacion=puesto,
+            estado=RegistroFaja.ESTADO_COLOCADA,
+        )
+        self.client.force_login(self.agente)
+
+        actas_hallazgo = self.client.get(reverse('actas_hallazgo'))
+        self.assertNotContains(
+            actas_hallazgo, 'Actas por violación de faja de clausura'
+        )
+        self.assertNotContains(actas_hallazgo, 'FC-100')
+
+        respuesta_agente = self.client.get(reverse('actas_violacion_fajas'))
+        self.assertEqual(respuesta_agente.status_code, 403)
+
+        faja = RegistroFaja.objects.get(numero='FC-100')
+        pdf_agente = self.client.get(
+            reverse('acta_violacion_faja_pdf', args=[faja.id])
+        )
+        self.assertEqual(pdf_agente.status_code, 403)
+
+        jefatura = Usuario.objects.create_user(
+            dni='actas-fajas-jefatura',
+            first_name='Jefa',
+            last_name='Operativa',
+            password='actas-fajas-jefatura',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        self.client.force_login(jefatura)
+        reporte_jefatura = self.client.get(reverse('actas_violacion_fajas'))
+        self.assertContains(reporte_jefatura, 'FC-100')
+        self.assertContains(
+            reporte_jefatura, reverse('actas_violacion_fajas')
+        )
+        self.assertNotContains(reporte_jefatura, 'Imprimir acta')
+
+        self.client.force_login(self.admin)
+        reporte_admin = self.client.get(reverse('actas_violacion_fajas'))
+        self.assertContains(
+            reporte_admin, 'Actas por violación de faja de clausura'
+        )
+        self.assertContains(reporte_admin, 'FC-100')
+        self.assertContains(reporte_admin, 'FC-101')
+        self.assertContains(reporte_admin, 'Imprimir acta')
+        self.assertNotContains(reporte_admin, 'FC-102')
+
+        pdf = self.client.get(
+            reverse('acta_violacion_faja_pdf', args=[faja.id])
+        )
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+        texto_pdf = ''.join(
+            pagina.extract_text() or ''
+            for pagina in PdfReader(BytesIO(pdf.content)).pages
+        )
+        self.assertIn('ACTA POR VIOLACIÓN DE FAJA DE CLAUSURA', texto_pdf)
+        self.assertIn('FC-100', texto_pdf)
+        self.assertIn('Se encontró el precinto cortado.', texto_pdf)
 
     def test_busqueda_muestra_coincidencias_vigentes_y_pagina_las_anteriores(self):
         for numero in range(1, 12):
@@ -3041,7 +3679,7 @@ class ActasHallazgoTests(TestCase):
 
         listado = self.client.get(reverse('actas_hallazgo'))
         self.assertContains(listado, acta.descripcion)
-        self.assertContains(listado, 'Confirmar entrega a Administración')
+        self.assertContains(listado, 'Confirmar entrega a División Administrativa')
 
         respuesta = self.client.post(reverse('actas_hallazgo'), {
             'accion': 'entregar_administracion',
@@ -3155,13 +3793,11 @@ class ActasHallazgoTests(TestCase):
 
 class HistorialAdminTests(TestCase):
     def setUp(self):
-        self.admin = Usuario.objects.create_user(
+        self.admin = Usuario.objects.create_superuser(
             dni='historial-admin',
             first_name='Admin',
             last_name='Historial',
             password='historial-admin',
-            es_admin=True,
-            is_staff=True,
         )
         self.client.force_login(self.admin)
 
@@ -3197,12 +3833,12 @@ class HistorialAdminTests(TestCase):
     def test_historiales_son_visibles_y_eliminables_en_admin(self):
         inicio_admin = self.client.get(reverse('admin:index'))
         self.assertContains(inicio_admin, 'Registro movimientos')
-        self.assertContains(inicio_admin, 'Incidentes de llaves')
+        self.assertContains(inicio_admin, 'Reportes de llaves')
         self.assertContains(inicio_admin, 'Registro bicicletero')
         self.assertContains(inicio_admin, 'Registro automotor')
 
         for nombre_modelo, campo_fecha, campo_siguiente in (
-            ('registromovimiento', 'fecha_hora_retiro', 'codigo_llave'),
+            ('registromovimiento', 'fecha_retiro', 'codigo_llave'),
             ('reportellave', 'fecha_reporte', 'reportante_nombre'),
             ('registrobicicletero', 'fecha_entrega', 'numero'),
             ('registroautomotor', 'fecha_salida', 'auto'),
@@ -3241,3 +3877,70 @@ class HistorialAdminTests(TestCase):
 
                 self.assertEqual(respuesta_borrado.status_code, 302)
                 self.assertFalse(modelo.objects.filter(pk=registro.pk).exists())
+
+    def test_movimientos_de_llave_se_buscan_y_filtran_por_devolucion(self):
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Persona con llave',
+            legajo='LEG-MOV-01',
+        )
+        llave = Llave.objects.get(codigo_nfc='NFC-REPORTE-ADMIN')
+        pendiente = RegistroMovimiento.objects.create(
+            llave=llave,
+            autorizado=autorizado,
+            agente_entrega=self.admin,
+        )
+        devuelto = RegistroMovimiento.objects.create(
+            llave=llave,
+            autorizado=autorizado,
+            agente_entrega=self.admin,
+            autorizado_devolucion=autorizado,
+            agente_recibe=self.admin,
+            fecha_devolucion=timezone.now(),
+        )
+        url_listado = reverse('admin:puesto_registromovimiento_changelist')
+
+        for estado, esperado in (
+            ('pendiente', pendiente),
+            ('devuelta', devuelto),
+        ):
+            with self.subTest(estado=estado):
+                respuesta = self.client.get(
+                    url_listado,
+                    {'estado_devolucion': estado},
+                )
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(
+                    list(respuesta.context['cl'].result_list),
+                    [esperado],
+                )
+
+        respuesta_busqueda = self.client.get(url_listado, {'q': 'LEG-MOV-01'})
+        self.assertEqual(respuesta_busqueda.status_code, 200)
+        self.assertEqual(
+            len(respuesta_busqueda.context['cl'].result_list),
+            2,
+        )
+
+    def test_modulos_recientes_estan_registrados_en_admin(self):
+        for modelo in (ActaHallazgo, RegistroVisita, RegistroFaja):
+            with self.subTest(modelo=modelo.__name__):
+                self.assertIn(modelo, admin.site._registry)
+
+        for nombre_modelo in ('actahallazgo', 'registrovisita', 'registrofaja'):
+            with self.subTest(modelo=nombre_modelo):
+                respuesta = self.client.get(
+                    reverse(f'admin:puesto_{nombre_modelo}_changelist')
+                )
+                self.assertEqual(respuesta.status_code, 200)
+
+        request = RequestFactory().get('/admin/')
+        self.assertFalse(
+            admin.site._registry[ActaHallazgo].has_add_permission(request)
+        )
+        self.assertFalse(
+            admin.site._registry[RegistroFaja].has_add_permission(request)
+        )
+        self.assertIn(
+            'nombre_devolucion',
+            admin.site._registry[RegistroBicicletero].list_display,
+        )

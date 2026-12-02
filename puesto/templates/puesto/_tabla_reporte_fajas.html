@@ -1,0 +1,117 @@
+<div class="contenedor-tabla-reporte-fajas">
+    <table class="tabla-reporte-fajas">
+        <colgroup>
+            <col class="col-fecha-clausura">
+            <col class="col-lugar-clausura">
+            <col class="col-motivo-clausura">
+            <col class="col-solicitante-clausura">
+            <col class="col-agente-clausura">
+            <col class="col-numero-faja">
+            <col class="col-fecha-apertura">
+            <col class="col-motivo-apertura">
+            <col class="col-solicitante-apertura">
+            <col class="col-agente-apertura">
+        </colgroup>
+        <thead>
+            <tr class="encabezados-grupo-fajas">
+                <th colspan="5">Clausura</th>
+                <th rowspan="2" class="encabezado-numero-faja">Nro.<br>de faja</th>
+                <th colspan="4">Apertura</th>
+            </tr>
+            <tr>
+                <th>Fecha</th>
+                <th>Lugar de colocación<br>Puesto / dirección</th>
+                <th>Motivo de clausura</th>
+                <th>Solicitado por</th>
+                <th>Agente interviniente</th>
+                <th>Fecha</th>
+                <th>Motivo de apertura</th>
+                <th>Solicitado por</th>
+                <th>Agente interviniente</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for faja in fajas %}
+            <tr>
+                <td class="fecha-faja">
+                    {% if faja.fecha_colocacion %}
+                    {{ faja.fecha_colocacion|date:"d/m/Y" }}
+                    {% else %}
+                    No informada
+                    {% endif %}
+                </td>
+                <td>
+                    {{ faja.puesto_colocacion|default:"" }}
+                    {% if faja.puesto_colocacion %}<br>{% endif %}
+                    {{ faja.lugar }}
+                </td>
+                <td>
+                    {% if faja.reemplaza %}
+                    Reposición de faja anterior
+                    {% else %}
+                    {{ faja.motivo_colocacion }}
+                    {% endif %}
+                </td>
+                <td>
+                    {{ faja.solicita_colocacion_nombre|default:"No informado" }}
+                    <small>Legajo N.º: {{ faja.solicita_colocacion_legajo|default:"No informado" }}</small>
+                </td>
+                <td>
+                    {% if faja.agente_colocacion %}
+                    {{ faja.agente_colocacion.get_full_name|default:"No informado" }}
+                    <small>Legajo N.º: {{ faja.agente_colocacion.legajo|default:"No informado" }}</small>
+                    {% else %}
+                    No informado
+                    {% endif %}
+                </td>
+                <td class="celda-numero-faja">
+                    {{ faja.numero }}
+                    {% if faja.reemplaza %}
+                    <small>Reemplaza a {{ faja.reemplaza.numero }}</small>
+                    {% endif %}
+                </td>
+                <td class="fecha-faja">
+                    {% if faja.fecha_apertura %}
+                    {{ faja.fecha_apertura|date:"d/m/Y" }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if faja.estado == 'VIOLADA' %}<strong>Violada.</strong>{% endif %}
+                    {% if faja.fecha_apertura %}
+                    {{ faja.motivo_apertura|default:"No informado" }}
+                    {% endif %}
+                    {% if faja.estado == 'VIOLADA' %}
+                    {% for reemplazo in faja.reemplazos.all %}
+                    <small>Reemplazada por faja {{ reemplazo.numero }}</small>
+                    {% empty %}
+                    <small>Sin faja de reemplazo registrada</small>
+                    {% endfor %}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if faja.fecha_apertura %}
+                    {{ faja.solicita_apertura_nombre|default:"No informado" }}
+                    <small>Legajo N.º: {{ faja.solicita_apertura_legajo|default:"No informado" }}</small>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if faja.fecha_apertura %}
+                    {% if faja.agente_apertura %}
+                    {{ faja.agente_apertura.get_full_name|default:"No informado" }}
+                    <small>Legajo N.º: {{ faja.agente_apertura.legajo|default:"No informado" }}</small>
+                    {% else %}
+                    No informado
+                    {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="10" class="sin-registros-reporte-fajas">
+                    No hay fajas registradas.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

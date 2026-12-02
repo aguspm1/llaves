@@ -1,0 +1,100 @@
+{% extends 'puesto/base_pdf.html' %}
+{% block title %}Acta por violación de faja{% endblock %}
+{% block styles %}
+<style>
+    @page { size: A4; margin: 1.5cm; }
+    body { font-family: Helvetica, Arial, sans-serif; color: #172033; font-size: 10pt; }
+    h1 { margin: 0; color: #7a2828; text-align: center; font-size: 17pt; }
+    h2 { margin: 6px 0 18px; text-align: center; font-size: 11pt; font-weight: normal; }
+    .institucion { margin-bottom: 5px; text-align: center; font-size: 9pt; }
+    .numero { margin: 0 0 15px; text-align: right; font-size: 12pt; font-weight: bold; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    td, th { border: 1px solid #cbd5e1; padding: 8px; vertical-align: top; }
+    th { width: 32%; background: #f1f5f9; color: #334155; text-align: left; }
+    .firmas { margin-top: 44px; }
+    .firmas td { height: 48px; border: 0; border-top: 1px solid #64748b; text-align: center; }
+    .aclaracion { color: #475569; font-size: 9pt; }
+</style>
+{% endblock %}
+{% block content %}
+<p class="institucion">BIBLIOTECA DEL CONGRESO DE LA NACIÓN · DIRECCIÓN DE SEGURIDAD</p>
+<h1>ACTA POR VIOLACIÓN DE FAJA DE CLAUSURA</h1>
+<h2>Registro de incidente y constancia para División Administrativa</h2>
+<p class="numero">Faja N.º {{ faja.numero }}</p>
+
+<table>
+    <tr>
+        <th>Fecha y hora de colocación</th>
+        <td>{{ faja.fecha_colocacion|date:"d/m/Y H:i" }}</td>
+    </tr>
+    <tr>
+        <th>Lugar / puesto de clausura</th>
+        <td>
+            {{ faja.lugar }}
+            {% if faja.puesto_colocacion %} — {{ faja.puesto_colocacion }}{% endif %}
+        </td>
+    </tr>
+    <tr>
+        <th>Motivo de clausura</th>
+        <td>{{ faja.motivo_colocacion|default:"No informado" }}</td>
+    </tr>
+    <tr>
+        <th>Solicitante de clausura</th>
+        <td>
+            {{ faja.solicita_colocacion_nombre|default:"No informado" }}
+            · Legajo {{ faja.solicita_colocacion_legajo|default:"No informado" }}
+        </td>
+    </tr>
+    <tr>
+        <th>Agente interviniente en la colocación</th>
+        <td>
+            {{ faja.agente_colocacion.get_full_name|default:"No informado" }}
+            {% if faja.agente_colocacion %} · Legajo {{ faja.agente_colocacion.legajo|default:"No informado" }}{% endif %}
+        </td>
+    </tr>
+    <tr>
+        <th>Fecha y hora en que se detectó la violación</th>
+        <td>{{ faja.fecha_apertura|date:"d/m/Y H:i"|default:"No informada" }}</td>
+    </tr>
+    <tr>
+        <th>Motivo de apertura / observación</th>
+        <td>{{ faja.motivo_apertura|default:"No informado" }}</td>
+    </tr>
+    <tr>
+        <th>Solicitante de apertura</th>
+        <td>
+            {{ faja.solicita_apertura_nombre|default:"No informado" }}
+            · Legajo {{ faja.solicita_apertura_legajo|default:"No informado" }}
+        </td>
+    </tr>
+    <tr>
+        <th>Agente interviniente en la apertura</th>
+        <td>
+            {{ faja.agente_apertura.get_full_name|default:"No informado" }}
+            {% if faja.agente_apertura %} · Legajo {{ faja.agente_apertura.legajo|default:"No informado" }}{% endif %}
+        </td>
+    </tr>
+    <tr>
+        <th>Faja de reemplazo</th>
+        <td>
+            {% for reemplazo in faja.reemplazos.all %}
+            {{ reemplazo.numero }}{% if not forloop.last %}, {% endif %}
+            {% empty %}
+            No informada
+            {% endfor %}
+        </td>
+    </tr>
+</table>
+
+<p class="aclaracion">
+    Se deja constancia de la violación de la faja de clausura detallada. Los campos
+    no informados al momento del registro se identifican expresamente.
+</p>
+
+<table class="firmas">
+    <tr>
+        <td>Firma del agente interviniente</td>
+        <td>Recepción / constancia de División Administrativa</td>
+    </tr>
+</table>
+{% endblock %}

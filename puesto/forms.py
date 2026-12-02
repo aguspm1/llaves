@@ -10,6 +10,8 @@ from .models import (
     Llave,
     Oficina,
     PuestoSeguridad,
+    RegistroFaja,
+    RegistroVisita,
     Usuario,
 )
 
@@ -277,6 +279,246 @@ class EntregaBicicleteroForm(DatosUsuarioBicicleteroForm):
         )
 
 
+class RegistroVisitaForm(forms.Form):
+    nombre = forms.CharField(max_length=100, label='Nombre')
+    apellido = forms.CharField(max_length=100, label='Apellido')
+    dni = forms.CharField(max_length=20, label='DNI')
+    destino = forms.CharField(max_length=250, label='A dónde concurre')
+    legajo_autoriza = forms.CharField(
+        max_length=50,
+        label='Legajo de quien autoriza',
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+    def clean(self):
+        cleaned_data = super().clean()
+        legajo = (cleaned_data.get('legajo_autoriza') or '').strip()
+        persona = Usuario.objects.filter(
+            legajo__iexact=legajo,
+            is_active=True,
+        ).first()
+        if not persona:
+            self.add_error(
+                'legajo_autoriza',
+                'No se encontró personal activo con ese legajo.',
+            )
+        else:
+            cleaned_data['autoriza_nombre'] = (
+                persona.get_full_name().strip() or persona.dni
+            )
+            cleaned_data['autoriza_legajo'] = persona.legajo
+        return cleaned_data
+
+
+class ColocarFajaForm(forms.ModelForm):
+    legajo_solicitante = forms.CharField(
+        max_length=50,
+        label='Legajo de quien solicita',
+    )
+    faja_anterior = forms.ChoiceField(
+        label='¿Se está retirando una faja que ya figura colocada?',
+        choices=[('', 'Seleccioná una opción')],
+        error_messages={
+            'required': (
+                'Indique si la nueva faja reemplaza una que ya figura colocada.'
+            ),
+        },
+        help_text=(
+            'Elegí la faja anterior si la nueva la reemplaza, aunque el nombre '
+            'del lugar sea diferente. Si no estás retirando otra faja, indicalo.'
+        ),
+    )
+    motivo_retiro = forms.CharField(
+        max_length=500,
+        label='Motivo del retiro de la faja anterior',
+        required=False,
+    )
+    legajo_solicitante_retiro = forms.CharField(
+        max_length=50,
+        label='Legajo de quien solicitó retirar la faja anterior',
+        required=False,
+    )
+
+    class Meta:
+        model = RegistroFaja
+        fields = ['numero', 'lugar', 'motivo_colocacion']
+        labels = {
+            'numero': 'Número de faja',
+            'lugar': 'Lugar donde se coloca',
+            'motivo_colocacion': 'Motivo de la clausura',
+        }
+
+    SIN_REEMPLAZO = 'ninguna'
+
+    def __init__(self, *args, fajas_activas=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fajas_activas = (
+            fajas_activas
+            if fajas_activas is not None
+            else RegistroFaja.objects.none()
+        )
+        opciones = [
+            ('', 'Seleccioná una opción'),
+            (self.SIN_REEMPLAZO, 'No estoy retirando otra faja'),
+        ]
+        opciones.extend(
+            (
+                str(faja.pk),
+                (
+                    f'N.º {faja.numero} — {faja.lugar} '
+                    f'(colocada el {faja.fecha_colocacion:%d/%m/%Y})'
+                ),
+            )
+            for faja in self.fajas_activas
+        )
+        self.fields['faja_anterior'].choices = opciones
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+    def clean_numero(self):
+        return self.cleaned_data['numero'].strip()
+
+    def clean_legajo_solicitante(self):
+        legajo = self.cleaned_data['legajo_solicitante'].strip()
+        persona = Usuario.objects.filter(
+            legajo__iexact=legajo,
+            is_active=True,
+        ).first()
+        if not persona:
+            raise forms.ValidationError(
+                'No se encontró personal activo con ese legajo.'
+            )
+        self.cleaned_data['solicitante'] = persona
+        return persona.legajo
+
+    def clean_legajo_solicitante_retiro(self):
+        return self.cleaned_data['legajo_solicitante_retiro'].strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        opcion = cleaned_data.get('faja_anterior')
+        faja_anterior = None
+
+        if opcion and opcion != self.SIN_REEMPLAZO:
+            faja_anterior = self.fajas_activas.filter(
+                pk=opcion,
+                estado=RegistroFaja.ESTADO_COLOCADA,
+            ).first()
+            if faja_anterior is None:
+                self.add_error(
+                    'faja_anterior',
+                    'La faja seleccionada ya no figura colocada.',
+                )
+            if not (cleaned_data.get('motivo_retiro') or '').strip():
+                self.add_error(
+                    'motivo_retiro',
+                    'Indique el motivo del retiro de la faja anterior.',
+                )
+            legajo = cleaned_data.get('legajo_solicitante_retiro', '')
+            solicitante_retiro = Usuario.objects.filter(
+                legajo__iexact=legajo,
+                is_active=True,
+            ).first()
+            if not solicitante_retiro:
+                self.add_error(
+                    'legajo_solicitante_retiro',
+                    'No se encontró personal activo con ese legajo.',
+                )
+            else:
+                cleaned_data['solicitante_retiro'] = solicitante_retiro
+
+        cleaned_data['faja_anterior_obj'] = faja_anterior
+        return cleaned_data
+
+    def save(self, commit=True):
+        faja = super().save(commit=False)
+        solicitante = self.cleaned_data['solicitante']
+        faja.solicita_colocacion_nombre = (
+            solicitante.get_full_name().strip() or solicitante.dni
+        )
+        faja.solicita_colocacion_legajo = solicitante.legajo
+        if commit:
+            faja.save()
+        return faja
+
+
+class AbrirFajaForm(forms.Form):
+    motivo_apertura = forms.CharField(
+        label='Motivo de la apertura',
+        widget=forms.Textarea(attrs={'rows': 3}),
+        required=False,
+    )
+    legajo_solicitante = forms.CharField(
+        max_length=50,
+        label='Legajo de quien solicita la apertura',
+        required=False,
+    )
+    violada = forms.BooleanField(
+        label='La faja estaba violada',
+        required=False,
+    )
+    numero_reemplazo = forms.CharField(
+        max_length=50,
+        label='Número de la nueva faja',
+        required=False,
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({'class': 'input-formulario'})
+
+    def clean_legajo_solicitante(self):
+        legajo = self.cleaned_data['legajo_solicitante'].strip()
+        if not legajo:
+            return ''
+        persona = Usuario.objects.filter(
+            legajo__iexact=legajo,
+            is_active=True,
+        ).first()
+        if not persona:
+            raise forms.ValidationError(
+                'No se encontró personal activo con ese legajo.'
+            )
+        self.cleaned_data['solicitante'] = persona
+        return persona.legajo
+
+    def clean_numero_reemplazo(self):
+        return self.cleaned_data.get('numero_reemplazo', '').strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get('violada'):
+            cleaned_data['numero_reemplazo'] = ''
+            if not (cleaned_data.get('motivo_apertura') or '').strip():
+                self.add_error(
+                    'motivo_apertura',
+                    'Indique el motivo de la apertura.',
+                )
+            if not cleaned_data.get('legajo_solicitante'):
+                self.add_error(
+                    'legajo_solicitante',
+                    'Indique el legajo de quien solicita la apertura.',
+                )
+        else:
+            numero = cleaned_data.get('numero_reemplazo', '')
+            if not numero:
+                self.add_error(
+                    'numero_reemplazo',
+                    'Indique el número de la faja de reemplazo.',
+                )
+            elif RegistroFaja.objects.filter(numero__iexact=numero).exists():
+                self.add_error(
+                    'numero_reemplazo',
+                    'Ese número de faja ya está registrado.',
+                )
+        return cleaned_data
+
+
 class AutoAutomotorForm(forms.ModelForm):
     class Meta:
         model = Auto
@@ -410,6 +652,9 @@ class PuestoForm(forms.ModelForm):
             'modulo_llaves',
             'modulo_bicicletero',
             'modulo_automotor',
+            'modulo_actas',
+            'modulo_visitas',
+            'modulo_fajas',
         ]
         labels = {
             'nombre': 'Nombre del Puesto',
@@ -418,6 +663,9 @@ class PuestoForm(forms.ModelForm):
             'modulo_llaves': 'Tablero de Llaves',
             'modulo_bicicletero': 'Bicicletero',
             'modulo_automotor': 'Control Automotor',
+            'modulo_actas': 'Actas de hallazgo',
+            'modulo_visitas': 'Control de visitas',
+            'modulo_fajas': 'Planilla de fajas',
         }
         help_texts = {
             'edificios_adicionales': (
@@ -432,6 +680,15 @@ class PuestoForm(forms.ModelForm):
             ),
             'modulo_automotor': (
                 'Habilita las operaciones del control automotor.'
+            ),
+            'modulo_actas': (
+                'Habilita el registro y seguimiento de actas de hallazgo.'
+            ),
+            'modulo_visitas': (
+                'Habilita el registro de entradas y salidas de visitas.'
+            ),
+            'modulo_fajas': (
+                'Habilita el registro y seguimiento de fajas de seguridad.'
             ),
         }
 
