@@ -49,6 +49,7 @@ from .forms import (
     RegistroVisitaForm,
     SalidaAutomotorForm,
 )
+from .pisos import clave_orden_piso, etiqueta_piso
 from .models import (
     ActaHallazgo,
     Auto,
@@ -155,14 +156,17 @@ def agrupar_llaves_por_piso(llaves_qs):
     for llave in llaves_qs:
         piso_limpio = (llave.oficina.piso or '').strip()
         clave = piso_limpio.casefold() if piso_limpio else 'zzz_sin_piso'
-        titulo_piso = f'Piso {piso_limpio}' if piso_limpio else 'Sin piso asignado'
         if clave not in por_piso:
             por_piso[clave] = {
-                'titulo': titulo_piso,
+                'titulo': etiqueta_piso(piso_limpio),
+                'piso': piso_limpio,
                 'llaves': [],
             }
         por_piso[clave]['llaves'].append(llave)
-    return [por_piso[clave] for clave in sorted(por_piso.keys())]
+    return sorted(
+        por_piso.values(),
+        key=lambda grupo: clave_orden_piso(grupo['piso']),
+    )
 
 
 # ==========================================
@@ -485,7 +489,7 @@ def leer_json_request(request):
 # ==========================================
 
 def construir_organigrama():
-    """Agrupa todos los usuarios activos según su cargo, departamento y división para dibujarlos en árbol."""
+    """Agrupa usuarios activos por departamento y turno para dibujarlos en árbol."""
     personal = list(
         Usuario.objects.filter(is_active=True, es_admin=False).order_by(
             'last_name', 'first_name'
@@ -498,21 +502,25 @@ def construir_organigrama():
     )
     departamentos = []
     for codigo, nombre in Usuario.DEPARTAMENTO_CHOICES:
-        divisiones = []
-        for codigo_division, nombre_division in Usuario.DIVISION_CHOICES:
-            if Usuario.DIVISION_DEPARTAMENTO[codigo_division] != codigo:
+        turnos = []
+        turnos_permitidos = Usuario.DEPARTAMENTO_TURNOS.get(codigo, ())
+        for codigo_turno, nombre_turno in Usuario.TURNO_CHOICES:
+            if codigo_turno not in turnos_permitidos:
                 continue
-            divisiones.append({
-                'nombre': nombre_division,
+            turnos.append({
+                'codigo': codigo_turno,
+                'nombre': nombre_turno,
                 'jefaturas': [
                     persona for persona in personal
                     if persona.nivel_jerarquico == 'JEFE_DIVISION'
-                    and persona.division == codigo_division
+                    and persona.departamento == codigo
+                    and persona.turno == codigo_turno
                 ],
                 'agentes': [
                     persona for persona in personal
                     if persona.nivel_jerarquico == 'AGENTE'
-                    and persona.division == codigo_division
+                    and persona.departamento == codigo
+                    and persona.turno == codigo_turno
                 ],
             })
         departamentos.append({
@@ -522,7 +530,7 @@ def construir_organigrama():
                 if persona.nivel_jerarquico == 'JEFE_DEPARTAMENTO'
                 and persona.departamento == codigo
             ],
-            'divisiones': divisiones,
+            'turnos': turnos,
         })
 
     sin_dependencia = [
@@ -532,7 +540,10 @@ def construir_organigrama():
             and not persona.departamento
         ) or (
             persona.nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']
-            and not persona.division
+            and (
+                persona.turno
+                not in Usuario.DEPARTAMENTO_TURNOS.get(persona.departamento, ())
+            )
         )
     ]
     return {
@@ -2105,7 +2116,7 @@ def procesar_nfc(request):
 
     try:
         llave = Llave.objects.select_related('oficina').get(
-            codigo_nfc=codigo, activo=True, oficina__activo=True
+            codigo_nfc__iexact=codigo, activo=True, oficina__activo=True
         )
     except Llave.DoesNotExist:
         return JsonResponse({'status': 'error', 'mensaje': 'Llave no reconocida'})
@@ -2180,7 +2191,9 @@ def buscar_autorizado(request):
         })
 
     llave = (
-        Llave.objects.select_related('oficina').filter(codigo_nfc=codigo_llave, activo=True).first()
+        Llave.objects.select_related('oficina').filter(
+            codigo_nfc__iexact=codigo_llave, activo=True
+        ).first()
         if codigo_llave else None
     )
     if codigo_llave and llave and llave.oficina.edificio_id not in edificios_ids_de_puesto(puesto):
@@ -2255,7 +2268,7 @@ def confirmar_retiro(request):
     try:
         with transaction.atomic():
             llave = Llave.objects.select_for_update().select_related('oficina').get(
-                codigo_nfc=codigo, activo=True, oficina__activo=True
+                codigo_nfc__iexact=codigo, activo=True, oficina__activo=True
             )
             if llave.oficina.edificio_id not in edificios_ids_de_puesto(puesto_operacion):
                 return JsonResponse({'status': 'error', 'mensaje': 'Esta llave pertenece a otro edificio.'})
@@ -2693,15 +2706,18 @@ def configuracion_sistema(request):
         for oficina in edificio.oficina_set.all():
             piso_limpio = (oficina.piso or '').strip()
             clave = piso_limpio.casefold() if piso_limpio else 'zzz_sin_piso'
-            titulo_piso = f'Piso {piso_limpio}' if piso_limpio else 'Sin piso asignado'
             if clave not in por_piso:
                 por_piso[clave] = {
-                    'titulo': titulo_piso,
+                    'titulo': etiqueta_piso(piso_limpio),
+                    'piso': piso_limpio,
                     'oficinas': [],
                 }
             por_piso[clave]['oficinas'].append(oficina)
 
-        edificio.grupos_piso = [por_piso[clave] for clave in sorted(por_piso.keys())]
+        edificio.grupos_piso = sorted(
+            por_piso.values(),
+            key=lambda grupo: clave_orden_piso(grupo['piso']),
+        )
 
     contexto = {
         'form_edificio': form_edificio,

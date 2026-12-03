@@ -15,10 +15,8 @@
             {% if visitas_habilitado %}
             <a href="{% url 'control_visitas' %}" {% if vista_activa == 'control_visitas' or vista_activa == 'historial_visitas' %}class="activo"{% endif %}>Control de visitas</a>
             {% endif %}
-            {% if fajas_habilitado %}
-            {% if not user.es_admin %}
+            {% if fajas_habilitado and not user.es_admin and not user.es_jefatura_operativa %}
             <a href="{% url 'planilla_fajas' %}" {% if vista_activa == 'planilla_fajas' %}class="activo"{% endif %}>Planilla de fajas</a>
-            {% endif %}
             {% endif %}
             {% if actas_habilitado %}
             <div class="menu-historial">
@@ -27,11 +25,6 @@
                 </button>
                 <div class="submenu-historial" id="submenu-actas" {% if vista_activa != 'actas_hallazgo' and vista_activa != 'actas_violacion_fajas' %}hidden{% endif %}>
                     <a href="{% url 'actas_hallazgo' %}" {% if vista_activa == 'actas_hallazgo' %}class="activo"{% endif %}>Acta de hallazgo</a>
-                    {% if fajas_habilitado %}
-                    {% if user.es_admin or user.es_jefatura_operativa %}
-                    <a href="{% url 'actas_violacion_fajas' %}" {% if vista_activa == 'actas_violacion_fajas' %}class="activo"{% endif %}>Actas por violación de faja</a>
-                    {% endif %}
-                    {% endif %}
                 </div>
             </div>
             {% endif %}
@@ -51,11 +44,6 @@
                     {% endif %}
                     {% if visitas_habilitado %}
                     <a href="{% url 'historial_visitas' %}" {% if vista_activa == 'historial_visitas' %}class="activo"{% endif %}>Control de visitas</a>
-                    {% endif %}
-                    {% if fajas_habilitado %}
-                    {% if user.es_jefatura_operativa or user.es_admin %}
-                    <a href="{% url 'reporte_fajas' %}" {% if vista_activa == 'reporte_fajas' %}class="activo"{% endif %}>Reporte de fajas</a>
-                    {% endif %}
                     {% endif %}
                     {% if user.es_jefatura_operativa %}
                     <a href="{% url 'historial_reportes_llaves' %}" {% if vista_activa == 'historial_reportes_llaves' %}class="activo"{% endif %}>Historial de incidentes</a>

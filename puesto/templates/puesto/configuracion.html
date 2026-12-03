@@ -9,7 +9,7 @@
                 <h2>Panel de Configuración</h2>
                 <p class="subtitulo-pagina">Gestión centralizada de infraestructura y personal.</p>
             </div>
-            <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
+            <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver a Inicio</a>
         </header>
 
         <div class="stack-configuracion">
@@ -103,7 +103,7 @@
                                                         <button class="btn-toggle-oficina" type="button" aria-expanded="false" onclick="toggleOficina(this)">
                                                             <span class="toggle-icon">▾</span>
                                                             <div>
-                                                                <h4>{{ oficina.nombre }}{% if oficina.piso %} · Piso {{ oficina.piso }}{% endif %}</h4>
+                                                                <h4>{{ oficina.nombre }}{% if oficina.piso %} · {{ oficina.piso_display }}{% endif %}</h4>
                                                                 <p class="resumen-personal-oficina">
                                                                     {{ oficina.personal_activo|length }} persona{% if oficina.personal_activo|length != 1 %}s{% endif %} ·
                                                                     {% for persona in oficina.personal_activo %}{{ persona.nombre_completo }}{% if not forloop.last %}, {% endif %}{% empty %}Sin personal asignado{% endfor %}

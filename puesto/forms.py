@@ -1,3 +1,5 @@
+import json
+
 from django import forms
 from django.db.models import Q
 
@@ -32,7 +34,6 @@ class RegistroUsuarioForm(forms.ModelForm):
             'rol',
             'nivel_jerarquico',
             'departamento',
-            'division',
             'dni',
             'first_name',
             'last_name',
@@ -41,13 +42,12 @@ class RegistroUsuarioForm(forms.ModelForm):
         ]
         labels = {
             'nivel_jerarquico': 'Cargo jerárquico',
-            'departamento': 'Departamento',
-            'division': 'División / equipo a cargo',
+            'departamento': 'Área / equipo al que pertenece',
             'dni': 'Número de DNI',
             'first_name': 'Nombre',
             'last_name': 'Apellido',
             'legajo': 'Número de Legajo',
-            'turno': 'Turno de Guardia',
+            'turno': 'Turno de guardia',
         }
         error_messages = {
             'dni': {'unique': 'Ya existe un usuario con este DNI.'},
@@ -56,6 +56,19 @@ class RegistroUsuarioForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        nivel_jerarquico = (
+            self.data.get(self.add_prefix('nivel_jerarquico'))
+            or self.initial.get('nivel_jerarquico')
+            or self.instance.nivel_jerarquico
+        )
+        self.fields['departamento'].label = (
+            'Departamento a cargo'
+            if nivel_jerarquico == 'JEFE_DEPARTAMENTO'
+            else 'Área / equipo al que pertenece'
+        )
+        self.fields['turno'].widget.attrs['data-turnos-por-departamento'] = json.dumps(
+            Usuario.DEPARTAMENTO_TURNOS
+        )
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
 
@@ -72,13 +85,22 @@ class RegistroUsuarioForm(forms.ModelForm):
         turno = cleaned_data.get('turno')
         nivel_jerarquico = cleaned_data.get('nivel_jerarquico')
         departamento = cleaned_data.get('departamento')
-        division = cleaned_data.get('division')
 
         if rol in ['AGENTE', 'AGENTE_CONTRATADO']:
             requiere_turno = nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']
             if requiere_turno and not turno:
                 self.add_error(
                     'turno', 'El turno es obligatorio para Agentes de Seguridad.'
+                )
+            elif (
+                requiere_turno
+                and departamento
+                and turno not in Usuario.DEPARTAMENTO_TURNOS.get(
+                    departamento, ()
+                )
+            ):
+                self.add_error(
+                    'turno', 'Seleccione un turno correspondiente al área elegida.'
                 )
             elif not requiere_turno:
                 cleaned_data['turno'] = None
@@ -95,28 +117,22 @@ class RegistroUsuarioForm(forms.ModelForm):
 
             if nivel_jerarquico == 'SUBDIRECTOR':
                 cleaned_data['departamento'] = ''
-                cleaned_data['division'] = ''
             elif nivel_jerarquico == 'JEFE_DEPARTAMENTO':
                 if not departamento:
                     self.add_error(
                         'departamento', 'Seleccione el departamento a cargo.'
                     )
-                cleaned_data['division'] = ''
             elif nivel_jerarquico in ['JEFE_DIVISION', 'AGENTE']:
-                if not division:
+                if not departamento:
                     self.add_error(
-                        'division',
-                        'Seleccione la división o equipo al que pertenece.',
+                        'departamento',
+                        'Seleccione el área o equipo al que pertenece.',
                     )
-                cleaned_data['departamento'] = Usuario.DIVISION_DEPARTAMENTO.get(
-                    division, ''
-                )
         else:
             cleaned_data['legajo'] = None
             cleaned_data['turno'] = None
             cleaned_data['nivel_jerarquico'] = 'AGENTE'
             cleaned_data['departamento'] = ''
-            cleaned_data['division'] = ''
 
         return cleaned_data
 

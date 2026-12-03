@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Control de Llaves{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'puesto/css/style.css' %}?v=2">
     {% block styles %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -21,7 +21,7 @@
 
     {% block content %}{% endblock %}
 
-    <script src="{% static 'puesto/js/main.js' %}"></script>
+    <script src="{% static 'puesto/js/main.js' %}?v=2"></script>
     <script>
         function toggleOficina(button) {
             const card = button.closest('.card-oficina');

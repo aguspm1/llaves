@@ -37,7 +37,6 @@ class UsuarioAdmin(UserAdmin):
         'legajo',
         'nivel_jerarquico',
         'departamento',
-        'division',
         'turno',
         'es_admin',
         'is_active',
@@ -47,7 +46,6 @@ class UsuarioAdmin(UserAdmin):
         'is_active',
         'nivel_jerarquico',
         'departamento',
-        'division',
         'turno',
     )
     search_fields = ('dni', 'legajo', 'first_name', 'last_name')
@@ -64,7 +62,6 @@ class UsuarioAdmin(UserAdmin):
                     'es_admin',
                     'nivel_jerarquico',
                     'departamento',
-                    'division',
                     'turno',
                 )
             },
@@ -95,7 +92,6 @@ class UsuarioAdmin(UserAdmin):
                     'legajo',
                     'nivel_jerarquico',
                     'departamento',
-                    'division',
                     'turno',
                     'es_admin',
                     'is_active',

@@ -11,7 +11,7 @@
                 <p class="subtitulo-pagina">Auditoría y registro histórico del uso de llaves.</p>
             </div>
             <div style="display: flex; gap: 12px;">
-                <a href="{% url 'dashboard' %}" class="btn-secundario">Volver al Tablero</a>
+                <a href="{% url 'dashboard' %}" class="btn-secundario">Volver a Inicio</a>
                 {% if user.puede_descargar_historial %}
                 <a href="{% url 'exportar_pdf' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&edificio={{ edificio }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario">Exportar PDF</a>
                 <a href="{% url 'exportar_excel' %}?fecha_inicio={{ fecha_inicio }}&fecha_fin={{ fecha_fin }}&oficina={{ oficina }}&edificio={{ edificio }}&retiro={{ retiro }}&devolucion={{ devolucion }}&agente_entrega={{ agente_entrega }}&agente_recibe={{ agente_recibe }}" class="btn-primario" style="background-color: #10b981; border-color: #059669;">Exportar Excel</a>

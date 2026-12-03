@@ -11,7 +11,7 @@
             </div>
             <div class="acciones-cabecera-pagina">
                 <button class="btn-primario" onclick="abrirModal('modal-usuario')">+ Agregar personal</button>
-                <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver al Tablero</a>
+                <a href="{% url 'dashboard' %}" class="btn-secundario">← Volver a Inicio</a>
             </div>
         </header>
 
@@ -62,14 +62,14 @@
                             </div>
                         </div>
 
-                        <div class="organigrama-divisiones">
-                            {% for division in departamento.divisiones %}
-                            <div class="organigrama-division">
-                                <h5>{{ division.nombre }}</h5>
+                        <div class="organigrama-turnos">
+                            {% for turno in departamento.turnos %}
+                            <div class="organigrama-turno">
+                                <h5>{{ turno.nombre }}</h5>
                                 <div class="organigrama-grupo">
                                     <strong>Jefatura de división</strong>
                                     <div class="organigrama-personas">
-                                        {% for persona in division.jefaturas %}
+                                        {% for persona in turno.jefaturas %}
                                         {% include "puesto/_organigrama_persona.html" with persona=persona %}
                                         {% empty %}
                                         <span class="organigrama-vacio">Sin jefe/a asignado/a</span>
@@ -79,7 +79,7 @@
                                 <div class="organigrama-grupo">
                                     <strong>Agentes</strong>
                                     <div class="organigrama-personas">
-                                        {% for persona in division.agentes %}
+                                        {% for persona in turno.agentes %}
                                         {% include "puesto/_organigrama_persona.html" with persona=persona %}
                                         {% empty %}
                                         <span class="organigrama-vacio">Sin agentes asignados</span>
@@ -134,11 +134,6 @@
                         <span class="error">{{ form.departamento.errors }}</span>
                     </div>
                     <div class="campo-form">
-                        {{ form.division.label_tag }}
-                        {{ form.division }}
-                        <span class="error">{{ form.division.errors }}</span>
-                    </div>
-                    <div class="campo-form">
                         <label>Nombre:</label> 
                         {{ form.first_name }} <span class="error">{{ form.first_name.errors }}</span>
                     </div>
@@ -155,7 +150,7 @@
                         {{ form.legajo }} <span class="error">{{ form.legajo.errors }}</span>
                     </div>
                     <div class="campo-form" id="caja-turno">
-                        <label>Turno:</label> 
+                        {{ form.turno.label_tag }}
                         {{ form.turno }} <span class="error">{{ form.turno.errors }}</span>
                     </div>
                     

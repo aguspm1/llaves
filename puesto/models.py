@@ -4,6 +4,8 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.utils import timezone
 
+from .pisos import etiqueta_piso
+
 
 def desplazar_fecha_meses(fecha, meses):
     mes_total = fecha.month - 1 + meses
@@ -59,7 +61,7 @@ class Usuario(AbstractUser):
     ]
     DEPARTAMENTO_CHOICES = [
         ('SEGURIDAD', 'Seguridad'),
-        ('TURNOS_ESPECIALES', 'Seguridad — Turnos Especiales'),
+        ('TURNOS_ESPECIALES', 'Turnos Especiales'),
     ]
     DIVISION_CHOICES = [
         ('SEGURIDAD_MANANA', 'Jefe de división — Turno mañana'),
@@ -87,6 +89,14 @@ class Usuario(AbstractUser):
         ('ESPECIAL_TARDE', 'Turno Especial Tarde'),
         ('ESPECIAL_NOCTURNO', 'Turno Especial Nocturno'),
     ]
+    DEPARTAMENTO_TURNOS = {
+        'SEGURIDAD': ('MANANA', 'TARDE', 'NOCHE_1', 'NOCHE_2'),
+        'TURNOS_ESPECIALES': (
+            'ESPECIAL_DIURNO',
+            'ESPECIAL_TARDE',
+            'ESPECIAL_NOCTURNO',
+        ),
+    }
 
     username = None 
     dni = models.CharField(max_length=20, unique=True)
@@ -139,9 +149,14 @@ class Oficina(models.Model):
     piso = models.CharField(max_length=50, blank=True, default='')
     edificio = models.ForeignKey(Edificio, on_delete=models.CASCADE)
     activo= models.BooleanField(default=True)
+
+    @property
+    def piso_display(self):
+        return etiqueta_piso(self.piso)
+
     def __str__(self):
         if self.piso:
-            return f"{self.nombre} - Piso {self.piso} ({self.edificio.nombre})"
+            return f"{self.nombre} - {self.piso_display} ({self.edificio.nombre})"
         return f"{self.nombre} - {self.edificio.nombre}"
 
 class Llave(models.Model):

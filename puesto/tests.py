@@ -1,15 +1,17 @@
 from datetime import datetime, timedelta, timezone as datetime_timezone
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
+import tempfile
 from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.messages import get_messages
+from django.core.management import call_command
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from pypdf import PdfReader
 
 from .forms import AutorizadoForm, RegistroUsuarioForm
@@ -30,6 +32,60 @@ from .models import (
     ReporteLlave,
     Usuario,
 )
+from .pisos import clave_orden_piso, etiqueta_piso, piso_por_codigo_ec
+
+
+class PisosEspacioCulturalTests(SimpleTestCase):
+    def test_prefijos_ec_se_convierten_en_niveles_y_se_ordenan(self):
+        casos = [
+            ('EC-200', 'Segundo subsuelo'),
+            ('EC-100', 'Primer subsuelo'),
+            ('EC000', 'Planta baja'),
+            ('EC100', 'Entrepiso'),
+            ('EC200', 'Primer piso'),
+            ('EC300', 'Segundo piso'),
+            ('EC400', 'Tercer piso'),
+            ('EC500', 'Terraza / Azotea'),
+        ]
+
+        for codigo, piso in casos:
+            with self.subTest(codigo=codigo):
+                self.assertEqual(piso_por_codigo_ec(codigo), piso)
+
+        self.assertEqual(piso_por_codigo_ec('EP100'), '')
+        self.assertEqual(
+            sorted((piso for _, piso in casos), key=clave_orden_piso),
+            [piso for _, piso in casos],
+        )
+        self.assertEqual(etiqueta_piso('Segundo subsuelo'), 'Segundo subsuelo')
+        self.assertEqual(etiqueta_piso('2'), 'Piso 2')
+
+
+class ImportarLlavesConPisoTests(TestCase):
+    def test_importador_separa_igual_nombre_por_piso(self):
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = 'Hoja1'
+        sheet.append(('Código', 'Oficina'))
+        sheet.append(('1° SUBSUELO', None))
+        sheet.append(('EC-100', 'Baño'))
+        sheet.append(('2° SUBSUELO', None))
+        sheet.append(('EC-200', 'Baño'))
+        sheet.append(('PLANTA BAJA', None))
+        sheet.append(('EC100', 'Baño'))
+
+        with tempfile.TemporaryDirectory() as directorio:
+            ruta = f'{directorio}\\oficinas.xlsx'
+            workbook.save(ruta)
+            call_command('importar_llaves', ruta, stdout=StringIO())
+
+        edificio = Edificio.objects.get(nombre='Espacio Cultural Alsina 1835')
+        self.assertCountEqual(
+            Oficina.objects.filter(edificio=edificio).values_list(
+                'piso', flat=True
+            ),
+            ['Primer subsuelo', 'Segundo subsuelo', 'Entrepiso'],
+        )
 
 
 class PruebasApiNfcYGeneralTests(TestCase):
@@ -137,7 +193,7 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'legajo': 'L-100',
                 'turno': 'MANANA',
                 'nivel_jerarquico': 'AGENTE',
-                'division': 'SEGURIDAD_MANANA',
+                'departamento': 'SEGURIDAD',
             },
             follow=True,
         )
@@ -165,7 +221,6 @@ class PruebasApiNfcYGeneralTests(TestCase):
             'turno': '',
             'nivel_jerarquico': 'SUBDIRECTOR',
             'departamento': '',
-            'division': '',
         })
 
         self.assertRedirects(respuesta, reverse('registrar_usuario'))
@@ -215,7 +270,6 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'turno': 'MANANA',
                 'nivel_jerarquico': 'AGENTE',
                 'departamento': 'SEGURIDAD',
-                'division': 'SEGURIDAD_MANANA',
             },
         )
 
@@ -258,7 +312,6 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'turno': 'MANANA',
                 'nivel_jerarquico': 'AGENTE',
                 'departamento': 'SEGURIDAD',
-                'division': 'SEGURIDAD_MANANA',
             },
         )
         self.assertRedirects(respuesta, reverse('registrar_usuario'))
@@ -288,7 +341,6 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'turno': 'MANANA',
                 'nivel_jerarquico': 'AGENTE',
                 'departamento': 'SEGURIDAD',
-                'division': 'SEGURIDAD_MANANA',
             },
         )
 
@@ -309,10 +361,36 @@ class PruebasApiNfcYGeneralTests(TestCase):
 
         respuesta = self.client.get(reverse('registrar_usuario'))
 
+        self.assertContains(respuesta, '/static/puesto/js/main.js?v=2')
         self.assertContains(respuesta, 'Cargo jerárquico')
         self.assertContains(respuesta, 'Subdirector/a')
-        self.assertContains(respuesta, 'Seguridad — Turnos Especiales')
-        self.assertContains(respuesta, 'Jefe de división — Turnos especiales noche')
+        self.assertContains(respuesta, 'Turnos Especiales')
+        self.assertContains(respuesta, 'Área / equipo al que pertenece')
+        self.assertContains(respuesta, 'Turno de guardia')
+        formulario_agente = RegistroUsuarioForm()
+        self.assertEqual(
+            formulario_agente.fields['departamento'].label,
+            'Área / equipo al que pertenece',
+        )
+        self.assertIn(
+            ('SEGURIDAD', 'Seguridad'),
+            formulario_agente.fields['departamento'].choices,
+        )
+        formulario_jefatura = RegistroUsuarioForm(
+            data={'nivel_jerarquico': 'JEFE_DEPARTAMENTO'}
+        )
+        self.assertEqual(
+            formulario_jefatura.fields['departamento'].label,
+            'Departamento a cargo',
+        )
+        self.assertEqual(
+            formulario_agente.fields['turno'].widget.attrs[
+                'data-turnos-por-departamento'
+            ],
+            '{"SEGURIDAD": ["MANANA", "TARDE", "NOCHE_1", "NOCHE_2"], '
+            '"TURNOS_ESPECIALES": ["ESPECIAL_DIURNO", "ESPECIAL_TARDE", '
+            '"ESPECIAL_NOCTURNO"]}',
+        )
 
     def test_alta_maneja_error_de_integridad_por_legajo_duplicado(self):
         admin = Usuario.objects.create_user(
@@ -339,7 +417,7 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'legajo': 'L-999',
                 'turno': 'MANANA',
                 'nivel_jerarquico': 'AGENTE',
-                'division': 'SEGURIDAD_MANANA',
+                'departamento': 'SEGURIDAD',
             })
 
         self.assertEqual(respuesta.status_code, 200)
@@ -379,7 +457,7 @@ class PruebasApiNfcYGeneralTests(TestCase):
             'legajo': 'L-998',
             'turno': 'MANANA',
             'nivel_jerarquico': 'AGENTE',
-            'division': 'SEGURIDAD_MANANA',
+            'departamento': 'SEGURIDAD',
         })
 
         self.assertEqual(respuesta.status_code, 200)
@@ -429,6 +507,7 @@ class PruebasApiNfcYGeneralTests(TestCase):
             nivel_jerarquico='JEFE_DIVISION',
             departamento='SEGURIDAD',
             division='SEGURIDAD_MANANA',
+            turno='MANANA',
         )
         agente = Usuario.objects.create_user(
             dni='agente-manana',
@@ -438,6 +517,7 @@ class PruebasApiNfcYGeneralTests(TestCase):
             nivel_jerarquico='AGENTE',
             departamento='SEGURIDAD',
             division='SEGURIDAD_MANANA',
+            turno='MANANA',
         )
         self.client.force_login(admin)
 
@@ -469,24 +549,24 @@ class PruebasApiNfcYGeneralTests(TestCase):
         self.assertContains(
             respuesta, reverse('archivar_usuario', args=[agente.id])
         )
-        self.assertEqual(len(organigrama['departamentos'][0]['divisiones']), 4)
-        self.assertEqual(len(organigrama['departamentos'][1]['divisiones']), 2)
+        self.assertEqual(len(organigrama['departamentos'][0]['turnos']), 4)
+        self.assertEqual(len(organigrama['departamentos'][1]['turnos']), 3)
         self.assertEqual(
-            organigrama['departamentos'][0]['divisiones'][0]['jefaturas'],
+            organigrama['departamentos'][0]['turnos'][0]['jefaturas'],
             [jefa_division],
         )
         self.assertEqual(
-            organigrama['departamentos'][0]['divisiones'][0]['agentes'],
+            organigrama['departamentos'][0]['turnos'][0]['agentes'],
             [agente],
         )
 
     def test_turno_es_obligatorio_solo_para_jefes_de_division_y_agentes(self):
         roles_sin_turno = [
-            ('AGENTE', 'SUBDIRECTOR', '', ''),
-            ('AGENTE', 'JEFE_DEPARTAMENTO', 'SEGURIDAD', ''),
-            ('ADMIN', 'AGENTE', '', ''),
+            ('AGENTE', 'SUBDIRECTOR', ''),
+            ('AGENTE', 'JEFE_DEPARTAMENTO', 'SEGURIDAD'),
+            ('ADMIN', 'AGENTE', ''),
         ]
-        for indice, (rol, nivel, departamento, division) in enumerate(roles_sin_turno):
+        for indice, (rol, nivel, departamento) in enumerate(roles_sin_turno):
             formulario = RegistroUsuarioForm(data={
                 'rol': rol,
                 'dni': f'9000000{indice}',
@@ -496,7 +576,6 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'turno': '',
                 'nivel_jerarquico': nivel,
                 'departamento': departamento,
-                'division': division,
             })
 
             self.assertTrue(formulario.is_valid(), formulario.errors)
@@ -512,11 +591,29 @@ class PruebasApiNfcYGeneralTests(TestCase):
                 'turno': '',
                 'nivel_jerarquico': nivel,
                 'departamento': 'SEGURIDAD',
-                'division': 'SEGURIDAD_MANANA',
             })
 
             self.assertFalse(formulario.is_valid())
             self.assertIn('turno', formulario.errors)
+
+    def test_turno_debe_corresponder_al_area_seleccionada(self):
+        formulario = RegistroUsuarioForm(data={
+            'rol': 'AGENTE',
+            'dni': '90000099',
+            'first_name': 'Persona',
+            'last_name': 'TurnoIncompatible',
+            'legajo': 'CT-99',
+            'turno': 'ESPECIAL_DIURNO',
+            'nivel_jerarquico': 'AGENTE',
+            'departamento': 'SEGURIDAD',
+        })
+
+        self.assertFalse(formulario.is_valid())
+        self.assertIn('turno', formulario.errors)
+        self.assertIn(
+            'Seleccione un turno correspondiente al área elegida.',
+            formulario.errors['turno'],
+        )
 
     def test_turnos_incluyen_turnos_especiales(self):
         turnos = dict(Usuario.TURNO_CHOICES)
@@ -694,6 +791,44 @@ class PersonalSinOficinaTests(TestCase):
             autorizado,
         )
 
+    def test_codigo_de_llave_acepta_minusculas_en_busqueda_y_operacion(self):
+        self.llave.codigo_nfc = 'EC205'
+        self.llave.save(update_fields=['codigo_nfc'])
+        formulario = AutorizadoForm(data={
+            'nombre_completo': 'Personal para EC205',
+            'tipo': 'PERSONAL',
+            'oficina': '',
+            'legajo': 'PSO-EC205',
+            'dni': '',
+        })
+        self.assertTrue(formulario.is_valid(), formulario.errors)
+        autorizado = formulario.save()
+
+        codigo_en_minusculas = 'ec205'
+        procesamiento = self.client.post(
+            reverse('procesar_nfc'),
+            data=json.dumps({'codigo_nfc': codigo_en_minusculas}),
+            content_type='application/json',
+        )
+        self.assertEqual(procesamiento.json()['status'], 'success')
+
+        busqueda = self.client.get(reverse('buscar_autorizado'), {
+            'identificador': autorizado.legajo,
+            'llave': codigo_en_minusculas,
+        })
+        self.assertEqual(busqueda.json()['status'], 'success')
+
+        confirmacion = self.client.post(
+            reverse('confirmar_retiro'),
+            data=json.dumps({
+                'codigo_nfc': codigo_en_minusculas,
+                'autorizado_id': autorizado.id,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(confirmacion.json()['status'], 'success')
+        self.assertTrue(RegistroMovimiento.objects.filter(llave=self.llave).exists())
+
     def test_personal_sin_oficina_y_sin_permiso_explicitamente_otorgado_es_rechazado(self):
         autorizado = Autorizado.objects.create(
             nombre_completo='Personal sin permiso global',
@@ -797,6 +932,15 @@ class SubdireccionGlobalTests(TestCase):
         )
         self.assertContains(tablero, 'Oficina Norte Global')
         self.assertContains(tablero, 'Oficina Sur Global')
+        self.assertContains(
+            tablero,
+            'data-filtro-llaves="disponibles" aria-pressed="false"',
+        )
+        self.assertContains(
+            tablero,
+            'data-filtro-llaves="en_uso" aria-pressed="false"',
+        )
+        self.assertContains(tablero, self.llave_norte.codigo_nfc)
         self.assertContains(tablero, 'Ver puesto')
         self.assertContains(tablero, 'Puesto Norte Global')
         self.assertContains(tablero, 'aria-controls="submenu-puestos"')
@@ -2505,13 +2649,14 @@ class PlanillaFajasTests(TestCase):
             is_staff=True,
         )
 
-    def test_administracion_no_ve_planilla_operativa_pero_conserva_reportes(self):
+    def test_administracion_no_ve_accesos_de_fajas_en_el_menu(self):
         admin = self.admin_user()
         self.client.force_login(admin)
 
         tablero = self.client.get(reverse('dashboard'))
         self.assertNotContains(tablero, reverse('planilla_fajas'))
-        self.assertContains(tablero, reverse('reporte_fajas'))
+        self.assertNotContains(tablero, reverse('reporte_fajas'))
+        self.assertNotContains(tablero, reverse('actas_violacion_fajas'))
         self.assertContains(tablero, 'Actas')
 
         respuesta = self.client.get(reverse('planilla_fajas'))
@@ -2520,6 +2665,29 @@ class PlanillaFajasTests(TestCase):
         actas = self.client.get(reverse('actas_hallazgo'))
         self.assertEqual(actas.status_code, 200)
         self.assertNotContains(actas, 'Registrar un objeto hallado')
+
+    def test_jefatura_no_ve_accesos_de_fajas_en_el_menu(self):
+        jefatura = Usuario.objects.create_user(
+            dni='fajas-jefatura-menu',
+            first_name='Jefa',
+            last_name='Operativa',
+            password='fajas-jefatura-menu',
+            nivel_jerarquico='JEFE_DEPARTAMENTO',
+            departamento='SEGURIDAD',
+        )
+        self.puesto.modulo_llaves = True
+        self.puesto.modulo_actas = True
+        self.puesto.save(update_fields=['modulo_llaves', 'modulo_actas'])
+        self.client.force_login(jefatura)
+        sesion = self.client.session
+        sesion['puesto_id'] = self.puesto.id
+        sesion.save()
+
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertEqual(tablero.status_code, 200)
+        for ruta in ('planilla_fajas', 'reporte_fajas', 'actas_violacion_fajas'):
+            self.assertNotContains(tablero, reverse(ruta))
+        self.assertContains(tablero, 'Actas')
 
 
 class BicicleteroTests(TestCase):
@@ -2844,7 +3012,7 @@ class BicicleteroTests(TestCase):
             self.client.get(reverse('historial')), reverse('bicicletero')
         )
 
-    def test_jerarquia_de_agente_se_guarda_con_departamento_derivado(self):
+    def test_jerarquia_de_agente_se_guarda_con_area_y_turno(self):
         admin = Usuario.objects.create_user(
             dni='hierarchy-admin',
             first_name='Admin',
@@ -2861,18 +3029,19 @@ class BicicleteroTests(TestCase):
             'first_name': 'Ana',
             'last_name': 'Pérez',
             'legajo': 'L-200',
-            'turno': 'MANANA',
+            'turno': 'ESPECIAL_DIURNO',
             'nivel_jerarquico': 'JEFE_DIVISION',
-            'division': 'ESPECIALES_MANANA',
+            'departamento': 'TURNOS_ESPECIALES',
         })
 
         self.assertRedirects(respuesta, reverse('registrar_usuario'))
         agente = Usuario.objects.get(dni='hierarchy-agent')
         self.assertEqual(agente.nivel_jerarquico, 'JEFE_DIVISION')
         self.assertEqual(agente.departamento, 'TURNOS_ESPECIALES')
-        self.assertEqual(agente.division, 'ESPECIALES_MANANA')
+        self.assertEqual(agente.turno, 'ESPECIAL_DIURNO')
+        self.assertEqual(agente.division, '')
 
-    def test_jerarquia_de_agente_exige_division(self):
+    def test_jerarquia_de_agente_exige_area(self):
         admin = Usuario.objects.create_user(
             dni='hierarchy-admin-2',
             first_name='Admin',
@@ -2891,14 +3060,16 @@ class BicicleteroTests(TestCase):
             'legajo': 'L-201',
             'turno': 'MANANA',
             'nivel_jerarquico': 'AGENTE',
-            'division': '',
+            'departamento': '',
         })
 
         self.assertEqual(respuesta.status_code, 200)
         self.assertFalse(Usuario.objects.filter(dni='hierarchy-agent-2').exists())
         self.assertContains(
-            respuesta, 'Seleccione la división o equipo al que pertenece.'
+            respuesta, 'Seleccione el área o equipo al que pertenece.'
         )
+        self.assertIn('departamento', respuesta.context['form'].errors)
+        self.assertNotIn('turno', respuesta.context['form'].errors)
 
     def test_admin_puede_acceder_al_bicicletero_desde_el_tablero(self):
         admin = Usuario.objects.create_user(
@@ -2950,14 +3121,33 @@ class ReportesLlavesTests(TestCase):
         sesion['puesto_id'] = self.puesto.id
         sesion.save()
 
+    def test_busqueda_de_legajo_se_indica_con_enter_y_sin_boton(self):
+        tablero = self.client.get(reverse('dashboard'))
+
+        self.assertContains(
+            tablero,
+            'placeholder="Ingrese legajo o DNI y presione Enter..."',
+        )
+        self.assertContains(tablero, "inputIdentificador?.addEventListener('keydown'")
+        self.assertContains(tablero, "event.key === 'Enter'")
+        self.assertNotContains(tablero, 'Buscar persona')
+        self.assertNotContains(tablero, 'id="btn-buscar-autorizado"')
+
     def test_agente_reporta_solo_llaves_en_uso_sin_cambiar_su_estado(self):
         tablero = self.client.get(reverse('dashboard'))
 
-        self.assertContains(tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"')
+        self.assertContains(
+            tablero,
+            f'aria-label="Reportar incidente de llave {self.llave_en_uso.codigo_nfc}"',
+        )
+        self.assertContains(tablero, 'data-filtro-llaves="disponibles"')
+        self.assertContains(tablero, 'data-filtro-llaves="en_uso"')
+        self.assertContains(tablero, self.llave_en_uso.codigo_nfc)
         self.assertContains(tablero, 'name="motivo"')
         self.assertNotContains(tablero, 'name="tipo"')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar incidente de llave NFC-DISPONIBLE"'
+            tablero,
+            f'aria-label="Reportar incidente de llave {self.llave_disponible.codigo_nfc}"',
         )
 
         respuesta = self.client.post(
@@ -2975,7 +3165,8 @@ class ReportesLlavesTests(TestCase):
         tablero = self.client.get(reverse('dashboard'))
         self.assertContains(tablero, 'badge-incidente-abierto">Incidente abierto')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"'
+            tablero,
+            f'aria-label="Reportar incidente de llave {self.llave_en_uso.codigo_nfc}"',
         )
         self.llave_en_uso.refresh_from_db()
         self.assertEqual(self.llave_en_uso.estado, 'En Uso')
@@ -3004,10 +3195,11 @@ class ReportesLlavesTests(TestCase):
 
         tablero = self.client.get(reverse('dashboard'))
 
-        self.assertContains(tablero, 'NFC-EN-USO')
+        self.assertContains(tablero, self.llave_en_uso.codigo_nfc)
         self.assertNotContains(tablero, 'badge-incidente-abierto">Incidente abierto')
         self.assertNotContains(
-            tablero, 'aria-label="Reportar incidente de llave NFC-EN-USO"'
+            tablero,
+            f'aria-label="Reportar incidente de llave {self.llave_en_uso.codigo_nfc}"',
         )
 
     def test_agente_no_puede_enviar_reporte_con_motivo_vacio(self):
@@ -3499,7 +3691,7 @@ class ActasHallazgoTests(TestCase):
         self.client.force_login(jefatura)
         reporte_jefatura = self.client.get(reverse('actas_violacion_fajas'))
         self.assertContains(reporte_jefatura, 'FC-100')
-        self.assertContains(
+        self.assertNotContains(
             reporte_jefatura, reverse('actas_violacion_fajas')
         )
         self.assertNotContains(reporte_jefatura, 'Imprimir acta')

@@ -88,9 +88,33 @@
         const inputTurno = document.getElementById('id_turno');
         const nivelSelect = document.getElementById('id_nivel_jerarquico');
         const departamentoSelect = document.getElementById('id_departamento');
-        const divisionSelect = document.getElementById('id_division');
+        const departamentoLabel = document.querySelector('label[for="id_departamento"]');
         
         if (!rolSelect) return;
+
+        const turnosPorDepartamento = inputTurno
+            ? JSON.parse(inputTurno.dataset.turnosPorDepartamento || '{}')
+            : {};
+        const opcionesTurno = inputTurno
+            ? Array.from(inputTurno.options).map((opcion) => ({
+                value: opcion.value,
+                text: opcion.text,
+            }))
+            : [];
+
+        function actualizarOpcionesTurno() {
+            if (!inputTurno || !departamentoSelect) return;
+
+            const opcionesPermitidas = turnosPorDepartamento[departamentoSelect.value] || [];
+            const turnoActual = inputTurno.value;
+            inputTurno.innerHTML = '';
+            inputTurno.add(new Option('---------', ''));
+            opcionesTurno
+                .filter((opcion) => opcionesPermitidas.includes(opcion.value))
+                .forEach((opcion) => inputTurno.add(new Option(opcion.text, opcion.value)));
+            inputTurno.value = opcionesPermitidas.includes(turnoActual) ? turnoActual : '';
+            inputTurno.disabled = opcionesPermitidas.length === 0;
+        }
         
         function ajustarCampos() {
             // Buscamos el div "padre" que envuelve al input y su etiqueta
@@ -98,7 +122,6 @@
             const cajaTurno = inputTurno ? inputTurno.closest('.campo-form') : null;
             const cajaNivel = nivelSelect ? nivelSelect.closest('.campo-form') : null;
             const cajaDepartamento = departamentoSelect ? departamentoSelect.closest('.campo-form') : null;
-            const cajaDivision = divisionSelect ? divisionSelect.closest('.campo-form') : null;
             const esAdmin = rolSelect.value === 'ADMIN';
 
             if (esAdmin) {
@@ -106,7 +129,6 @@
                 if (cajaTurno) cajaTurno.style.display = 'none';
                 if (cajaNivel) cajaNivel.style.display = 'none';
                 if (cajaDepartamento) cajaDepartamento.style.display = 'none';
-                if (cajaDivision) cajaDivision.style.display = 'none';
             } else if (rolSelect.value === 'AGENTE_CONTRATADO') {
                 if (cajaLegajo) cajaLegajo.style.display = 'none';
                 if (cajaTurno) cajaTurno.style.display = 'block';
@@ -119,7 +141,13 @@
             }
 
             const nivel = nivelSelect ? nivelSelect.value : '';
+            if (departamentoLabel) {
+                departamentoLabel.textContent = nivel === 'JEFE_DEPARTAMENTO'
+                    ? 'Departamento a cargo'
+                    : 'Departamento al que pertenece';
+            }
             const requiereTurno = !esAdmin && ['JEFE_DIVISION', 'AGENTE'].includes(nivel);
+            actualizarOpcionesTurno();
             if (cajaTurno) {
                 cajaTurno.style.display = requiereTurno ? 'block' : 'none';
             }
@@ -128,14 +156,16 @@
                 if (!requiereTurno) inputTurno.value = '';
             }
             if (!esAdmin && cajaDepartamento) {
-                cajaDepartamento.style.display = nivel === 'JEFE_DEPARTAMENTO' ? 'block' : 'none';
-            }
-            if (!esAdmin && cajaDivision) {
-                cajaDivision.style.display = ['JEFE_DIVISION', 'AGENTE'].includes(nivel) ? 'block' : 'none';
+                cajaDepartamento.style.display = [
+                    'JEFE_DEPARTAMENTO',
+                    'JEFE_DIVISION',
+                    'AGENTE',
+                ].includes(nivel) ? 'block' : 'none';
             }
         }
         rolSelect.addEventListener('change', ajustarCampos);
         if (nivelSelect) nivelSelect.addEventListener('change', ajustarCampos);
+        if (departamentoSelect) departamentoSelect.addEventListener('change', ajustarCampos);
         ajustarCampos();
     }
 

@@ -4,6 +4,7 @@ import openpyxl
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from puesto.models import Edificio, Oficina, Llave
+from puesto.pisos import piso_por_codigo_ec
 
 
 EDIFICIOS_MAP = {
@@ -75,12 +76,18 @@ class Command(BaseCommand):
                     f'Fila {idx} ({codigo}): el nombre supera los 100 caracteres ({len(nombre_oficina)}).'
                 )
 
-            filas.append((idx, edificio_actual, codigo, nombre_oficina))
+            filas.append((
+                idx,
+                edificio_actual,
+                codigo,
+                nombre_oficina,
+                piso_por_codigo_ec(codigo),
+            ))
 
         ed_nuevos = of_nuevas = ll_nuevas = ll_actualizadas = 0
 
         with transaction.atomic():
-            for idx, nombre_ed, codigo, nombre_of in filas:
+            for idx, nombre_ed, codigo, nombre_of, piso in filas:
                 edificio, ed_c = Edificio.objects.get_or_create(nombre=nombre_ed)
                 if ed_c:
                     ed_nuevos += 1
@@ -88,6 +95,7 @@ class Command(BaseCommand):
                 oficina, of_c = Oficina.objects.get_or_create(
                     nombre=nombre_of,
                     edificio=edificio,
+                    piso=piso,
                 )
                 if of_c:
                     of_nuevas += 1

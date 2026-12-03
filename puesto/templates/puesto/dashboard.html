@@ -1,28 +1,39 @@
 {% extends 'puesto/base.html' %}
 {% block title %}Control de llaves | Seguridad{% endblock %}
-{% block body_class %}layout-dashboard{% endblock %}
+{% block body_class %}layout-dashboard dashboard-llaves{% endblock %}
 {% block content %}
 {% include 'puesto/_sidebar.html' with vista_activa='dashboard' titulo_sidebar='Seguridad' %}
 
     <main class="contenido-principal">
-        <div class="cabecera-dashboard">
-            <div>
-                <h2 class="titulo-dashboard">Control de llaves</h2>
-                <p class="subtitulo-dashboard">Cubriendo: {{ puesto_actual }}</p>
+        <header class="cabecera-dashboard">
+            <div class="dashboard-encabezado">
+                <span class="dashboard-eyebrow">Panel operativo</span>
+                <h1 class="titulo-dashboard">Control de llaves</h1>
+                <p class="subtitulo-dashboard">
+                    <span class="dashboard-punto-contexto" aria-hidden="true"></span>
+                    Cubriendo: {{ puesto_actual }}
+                </p>
             </div>
-        </div>
+        </header>
 
         {% if llaves_habilitado and operaciones_habilitadas %}
-        <div class="barra-escaner">
-            <label for="input-codigo-llave" class="sr-only" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0);">Ingrese el código de la llave</label>
+        <section class="barra-escaner dashboard-escaner" aria-label="Ingreso de código de llave">
+            <div class="dashboard-escaner-cabecera">
+                <div>
+                    <h2>Registrar movimiento</h2>
+                    <p>Ingrese el identificador de la llave para registrar una entrega o devolución.</p>
+                </div>
+                <span class="dashboard-escaner-etiqueta">Ingreso manual</span>
+            </div>
+            <label for="input-codigo-llave">Identificador de llave</label>
             <input
                 type="text"
                 id="input-codigo-llave"
-                placeholder="Ingrese el código de la llave..."
+                placeholder="Ingrese el identificador de la llave..."
                 autocomplete="off"
                 autofocus
             >
-        </div>
+        </section>
         {% endif %}
 
         {% if solo_lectura_global %}
@@ -43,26 +54,32 @@
             <div class="cuerpo-edificios">
                 {% for grupo in tablero_por_edificio %}
                 <section class="bloque-edificio">
-                    <button class="btn-toggle-edificio" type="button" aria-expanded="true" onclick="toggleEdificio(this)">
-                        <span class="toggle-icon">▾</span>
-                        <div>
-                            <h4>{{ grupo.edificio.nombre }}</h4>
-                            <p style="margin: 0;">
-                                {{ grupo.disponibles|length }} disponible{{ grupo.disponibles|length|pluralize:"s" }} ·
-                                {{ grupo.en_uso|length }} en uso
-                            </p>
+                    <div class="dashboard-edificio-cabecera">
+                        <button class="btn-toggle-edificio dashboard-edificio-toggle" type="button" aria-expanded="true" aria-controls="contenido-edificio-{{ forloop.counter }}" onclick="toggleEdificio(this)">
+                            <span class="toggle-icon">▾</span>
+                            <div class="dashboard-edificio-nombre">
+                                <h4>{{ grupo.edificio.nombre }}</h4>
+                                <span>Estado actual del edificio</span>
+                            </div>
+                        </button>
+                        <div class="dashboard-conteos" role="group" aria-label="Filtrar llaves de {{ grupo.edificio.nombre }}">
+                            <button class="dashboard-conteo disponibles" type="button" data-filtro-llaves="disponibles" aria-pressed="false" aria-label="Mostrar {{ grupo.disponibles|length }} llaves disponibles">
+                                <strong>{{ grupo.disponibles|length }}</strong> disponibles
+                            </button>
+                            <button class="dashboard-conteo en-uso" type="button" data-filtro-llaves="en_uso" aria-pressed="false" aria-label="Mostrar {{ grupo.en_uso|length }} llaves en uso">
+                                <strong>{{ grupo.en_uso|length }}</strong> en uso
+                            </button>
                         </div>
-                    </button>
-                    <div class="contenido-edificio">
+                    </div>
+                    <div class="contenido-edificio" id="contenido-edificio-{{ forloop.counter }}">
                         {% if vista_global_tablero and grupo.puestos %}
-                        <p class="subtitulo-dashboard" style="margin-bottom: 12px;">
-                            Tablero compartido por los puestos de este edificio:
-                            {% for p in grupo.puestos %}{{ p.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                        <p class="subtitulo-dashboard dashboard-puestos-compartidos">
+                            Tablero compartido por los puestos de este edificio.{% for p in grupo.puestos %} {{ p.nombre }}{% if not forloop.last %},{% endif %}{% endfor %}
                         </p>
                         {% endif %}
 
                         <div class="tablero-grid">
-                            <div class="seccion-llaves">
+                            <div class="seccion-llaves" data-estado-llaves="disponibles">
                                 <h3>Disponibles ({{ grupo.disponibles|length }})</h3>
                                 {% if grupo.disponibles_por_piso %}
                                     {% for grupo_piso in grupo.disponibles_por_piso %}
@@ -76,7 +93,7 @@
                                             {% for llave in grupo_piso.llaves %}
                                             <div class="tarjeta-llave disponible">
                                                 <h4>{{ llave.oficina.nombre }}</h4>
-                                                <span class="codigo-nfc-pill">{{ llave.codigo_nfc }}</span>
+                                                <span class="codigo-llave-pill">{{ llave.codigo_nfc }}</span>
                                                 <span class="estado-llave-pill estado-disponible">1 Disponible</span>
                                                 {% if puede_gestionar_copias or user.es_jefatura_operativa %}
                                                     {% if llave.tiene_copia %}
@@ -95,7 +112,7 @@
                                 {% endif %}
                             </div>
 
-                            <div class="seccion-llaves">
+                            <div class="seccion-llaves" data-estado-llaves="en_uso">
                                 <h3>En Uso ({{ grupo.en_uso|length }})</h3>
                                 {% if grupo.en_uso_por_piso %}
                                     {% for grupo_piso in grupo.en_uso_por_piso %}
@@ -109,7 +126,7 @@
                                             {% for llave in grupo_piso.llaves %}
                                             <div class="tarjeta-llave en-uso">
                                                 <h4>{{ llave.oficina.nombre }}</h4>
-                                                <span class="codigo-nfc-pill">{{ llave.codigo_nfc }}</span>
+                                                <span class="codigo-llave-pill">{{ llave.codigo_nfc }}</span>
                                                 <div class="pie-llave-en-uso">
                                                     <span class="estado-llave-pill estado-en-uso">1 En Uso</span>
                                                     {% if llave.tiene_reporte %}
@@ -163,13 +180,10 @@
                 <p id="detalle-llave-nfc" style="margin-bottom: 12px;"></p>
                 <div class="campo-form">
                     <label for="input-identificador-auth">Legajo o DNI</label>
-                    <input type="text" id="input-identificador-auth" class="input-formulario" placeholder="Ingrese legajo o DNI...">
+                    <input type="text" id="input-identificador-auth" class="input-formulario" placeholder="Ingrese legajo o DNI y presione Enter...">
                 </div>
-                <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-                    <button type="button" id="btn-buscar-autorizado" class="btn-secundario" style="flex: 1;">Buscar persona</button>
-                    <button type="button" id="btn-confirmar-operacion" class="btn-primario" style="flex: 1;" disabled>Confirmar</button>
-                </div>
-                <div id="resultado-autorizado-nfc" class="mensaje-vacio"></div>
+                <button type="button" id="btn-confirmar-operacion" class="btn-primario" style="width: 100%; margin-bottom: 12px;" disabled>Confirmar</button>
+                <div id="resultado-autorizado-nfc" class="mensaje-vacio" aria-live="polite"></div>
             </div>
         </div>
     </div>
@@ -209,10 +223,32 @@
         const colapsado = contenedor.classList.toggle('is-collapsed');
         button.setAttribute('aria-expanded', String(!colapsado));
     }
+
+    document.querySelectorAll('.dashboard-conteo[data-filtro-llaves]').forEach((button) => {
+        button.addEventListener('click', () => {
+            const edificio = button.closest('.bloque-edificio');
+            if (!edificio) return;
+
+            const toggleEdificio = edificio.querySelector('.dashboard-edificio-toggle');
+            if (edificio.classList.contains('is-collapsed')) {
+                edificio.classList.remove('is-collapsed');
+                toggleEdificio?.setAttribute('aria-expanded', 'true');
+            }
+
+            const filtroActivo = button.getAttribute('aria-pressed') === 'true';
+            const filtro = filtroActivo ? '' : button.dataset.filtroLlaves;
+            edificio.querySelectorAll('.dashboard-conteo[data-filtro-llaves]').forEach((opcion) => {
+                opcion.setAttribute('aria-pressed', String(opcion === button && !filtroActivo));
+            });
+            edificio.querySelectorAll('[data-estado-llaves]').forEach((seccion) => {
+                seccion.hidden = Boolean(filtro && seccion.dataset.estadoLlaves !== filtro);
+            });
+        });
+    });
 </script>
 {% if llaves_habilitado and operaciones_habilitadas %}
 <script>
-    function abrirModalReporteLlave(llaveId, codigoNfc, nombreOficina) {
+    function abrirModalReporteLlave(llaveId, codigoLlave, nombreOficina) {
         const form = document.getElementById('form-reporte-llave');
         const titulo = document.getElementById('titulo-modal-reporte');
         const detalle = document.getElementById('detalle-reporte-llave');
@@ -220,7 +256,7 @@
         if (!form || !detalle || !motivo) return;
         if (titulo) titulo.textContent = 'Reportar incidente de llave';
         form.action = `/llaves/${llaveId}/reportar/`;
-        detalle.textContent = `Incidente de la llave ${codigoNfc} — ${nombreOficina}`;
+        detalle.textContent = `Incidente de la llave ${codigoLlave} — ${nombreOficina}`;
         motivo.value = '';
         abrirModal('modal-reporte-llave');
         motivo.focus();
@@ -232,7 +268,6 @@
     const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}';
     const inputCodigoLlave = document.getElementById('input-codigo-llave');
     const inputIdentificador = document.getElementById('input-identificador-auth');
-    const btnBuscarAutorizado = document.getElementById('btn-buscar-autorizado');
     const btnConfirmarOperacion = document.getElementById('btn-confirmar-operacion');
     const resultadoAutorizado = document.getElementById('resultado-autorizado-nfc');
 
@@ -269,10 +304,10 @@
         const detalle = document.getElementById('detalle-llave-nfc');
         if (data.action === 'devolucion_pendiente') {
             titulo.textContent = 'Registrar Devolución';
-            detalle.textContent = `Llave ${codigoLlaveActual} — Sector: ${data.sector} (En poder de: ${data.autorizado_previo})`;
+            detalle.textContent = `Llave del sector ${data.sector} (En poder de: ${data.autorizado_previo})`;
         } else {
             titulo.textContent = 'Registrar Retiro';
-            detalle.textContent = `Llave ${codigoLlaveActual} — Sector: ${data.sector}`;
+            detalle.textContent = `Llave del sector ${data.sector}`;
         }
         abrirModal('modal-operacion-nfc');
         inputIdentificador?.focus();
@@ -286,28 +321,64 @@
         }
     });
 
-    btnBuscarAutorizado?.addEventListener('click', async () => {
+    async function buscarAutorizado() {
         const identificador = (inputIdentificador?.value || '').trim();
-        if (!identificador) return;
+        autorizadoSeleccionadoId = null;
+        if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
+        if (!identificador) {
+            if (resultadoAutorizado) resultadoAutorizado.textContent = 'Ingrese un legajo o DNI.';
+            return;
+        }
+
+        if (resultadoAutorizado) resultadoAutorizado.textContent = 'Buscando persona...';
         const params = new URLSearchParams({
             identificador: identificador,
             llave: codigoLlaveActual,
         });
-        const resp = await fetch(`{% url 'buscar_autorizado' %}?${params.toString()}`);
-        const data = await resp.json();
+        let resp;
+        let data;
+        try {
+            resp = await fetch(`{% url 'buscar_autorizado' %}?${params.toString()}`);
+            data = await resp.json();
+        } catch (error) {
+            if ((inputIdentificador?.value || '').trim() === identificador) {
+                if (resultadoAutorizado) {
+                    resultadoAutorizado.textContent =
+                        'No se pudo buscar el legajo o DNI. Intente nuevamente.';
+                }
+            }
+            console.error('Error al buscar autorizado:', error);
+            return;
+        }
+        if ((inputIdentificador?.value || '').trim() !== identificador) return;
         if (!resp.ok || data.status !== 'success') {
-            autorizadoSeleccionadoId = null;
-            btnConfirmarOperacion.disabled = true;
-            resultadoAutorizado.textContent = data.mensaje || 'No encontrado.';
+            if (resultadoAutorizado) {
+                resultadoAutorizado.textContent = data.mensaje || 'No encontrado.';
+            }
             return;
         }
         autorizadoSeleccionadoId = data.id;
-        btnConfirmarOperacion.disabled = false;
+        if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = false;
         const accesoGlobal = data.acceso_todas_las_oficinas
             ? ' — Sin restricción por oficina'
             : '';
-        resultadoAutorizado.textContent =
-            `${data.nombre_completo} (${data.tipo})${accesoGlobal}`;
+        if (resultadoAutorizado) {
+            resultadoAutorizado.textContent =
+                `${data.nombre_completo} (${data.tipo})${accesoGlobal}`;
+        }
+    }
+
+    inputIdentificador?.addEventListener('input', () => {
+        autorizadoSeleccionadoId = null;
+        if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
+        if (resultadoAutorizado) resultadoAutorizado.textContent = '';
+    });
+
+    inputIdentificador?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            buscarAutorizado();
+        }
     });
 
     btnConfirmarOperacion?.addEventListener('click', async () => {
