@@ -209,7 +209,13 @@
                                     {% for persona in maestranzas %}
                                     <li>
                                         <div>
-                                            <strong>{{ persona.nombre_completo }}</strong> <span class="legajo-maestranza-config">Legajo: {{ persona.legajo }}</span>
+                                            <strong>{{ persona.nombre_completo }}</strong>
+                                            {% if persona.legajo %}
+                                            <span class="legajo-maestranza-config">Legajo: {{ persona.legajo }}</span>
+                                            {% endif %}
+                                            {% if persona.dni %}
+                                            <span class="legajo-maestranza-config">DNI: {{ persona.dni }}</span>
+                                            {% endif %}
                                             {% if persona.es_chofer %}
                                             <span>Chofer{% if persona.destino_libre %} — destino libre{% endif %}</span>
                                             {% endif %}
@@ -519,6 +525,12 @@
     {% endif %}
 
     <script>
+        function establecerMensajeOficinaAuth(mensaje) {
+            const elemento = document.getElementById('oficina-display-auth');
+            elemento.dataset.mensajeNormal = mensaje;
+            elemento.textContent = mensaje;
+        }
+
         function abrirModalOficina(edificioId, edificioNombre) {
             const selectEdificio = document.querySelector('#modal-oficina #id_edificio');
             if (selectEdificio) {
@@ -542,14 +554,12 @@
         function abrirModalPersonal(oficinaId, oficinaNombre) {
             document.querySelector('#modal-autorizado #id_oficina').value = oficinaId;
             document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
-            document.getElementById('oficina-display-auth').textContent = 'Agregando a Oficina: ' + oficinaNombre;
             document.getElementById('titulo-modal-autorizado').textContent = 'Nuevo Personal / Contratado';
             
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
-            Array.from(selectTipo.options).forEach(opt => {
-                opt.style.display = (opt.value === 'MAESTRANZA') ? 'none' : 'block';
-            });
+            document.querySelector('#modal-autorizado #id_es_maestranza').checked = false;
             selectTipo.value = 'PERSONAL';
+            establecerMensajeOficinaAuth('Agregando a Oficina: ' + oficinaNombre);
             ajustarCamposAutorizado();
             abrirModal('modal-autorizado');
         }
@@ -558,15 +568,13 @@
             document.querySelector('#modal-autorizado form').reset();
             document.querySelector('#modal-autorizado #id_oficina').value = '';
             document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
-            document.getElementById('oficina-display-auth').textContent =
-                'Sin oficina asignada, no tendrá restricción por oficina. Sigue aplicando la cobertura del puesto.';
+            establecerMensajeOficinaAuth(
+                'Sin oficina asignada, no tendrá restricción por oficina. Sigue aplicando la cobertura del puesto.'
+            );
             document.getElementById('titulo-modal-autorizado').textContent =
                 'Nuevo Personal sin oficina';
 
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
-            Array.from(selectTipo.options).forEach(opt => {
-                opt.style.display = (opt.value === 'MAESTRANZA') ? 'none' : 'block';
-            });
             selectTipo.value = 'PERSONAL';
             ajustarCamposAutorizado();
             abrirModal('modal-autorizado');
@@ -575,14 +583,14 @@
         function abrirModalMaestranza() {
             document.querySelector('#modal-autorizado #id_oficina').value = '';
             document.querySelector('#modal-autorizado #campo-auth-oficina').style.display = 'none';
-            document.getElementById('oficina-display-auth').textContent = 'Se le permitirá acceso a las llaves de todas las oficinas.';
+            establecerMensajeOficinaAuth(
+                'Sin oficina asignada, no tendrá restricción por oficina. Sigue aplicando la cobertura del puesto.'
+            );
             document.getElementById('titulo-modal-autorizado').textContent = 'Nueva Maestranza';
             
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
-            Array.from(selectTipo.options).forEach(opt => {
-                opt.style.display = (opt.value !== 'MAESTRANZA') ? 'none' : 'block';
-            });
-            selectTipo.value = 'MAESTRANZA';
+            document.querySelector('#modal-autorizado #id_es_maestranza').checked = true;
+            selectTipo.value = 'PERSONAL';
             ajustarCamposAutorizado();
             abrirModal('modal-autorizado');
         }
@@ -596,13 +604,24 @@
 
         function ajustarCamposAutorizado() {
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
+            const campoTipo = document.querySelector('#modal-autorizado #campo-auth-tipo');
             const campoLegajo = document.querySelector('#modal-autorizado #campo-auth-legajo');
             const inputLegajo = document.querySelector('#modal-autorizado #id_legajo');
             const campoDni = document.querySelector('#modal-autorizado #campo-auth-dni');
+            const esMaestranza = document.querySelector('#modal-autorizado #id_es_maestranza');
+            const mensajeOficina = document.getElementById('oficina-display-auth');
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
             const destinoLibre = document.querySelector('#modal-autorizado #campo-auth-destino_libre');
 
             if (!selectTipo || !campoLegajo || !inputLegajo || !campoDni) return;
+
+            const maestranzaSeleccionada = Boolean(esMaestranza && esMaestranza.checked);
+            if (campoTipo) campoTipo.hidden = maestranzaSeleccionada;
+            if (mensajeOficina) {
+                mensajeOficina.textContent = maestranzaSeleccionada
+                    ? 'Como personal de Maestranza, tendrá acceso a las llaves de todas las oficinas.'
+                    : mensajeOficina.dataset.mensajeNormal || '';
+            }
 
             if (esChofer && destinoLibre) {
                 destinoLibre.style.display = esChofer.checked ? 'block' : 'none';
@@ -611,16 +630,18 @@
                 }
             }
 
-            const mostrarLegajo = ['PERSONAL', 'MAESTRANZA'].includes(selectTipo.value);
+            const mostrarLegajo = maestranzaSeleccionada || selectTipo.value === 'PERSONAL';
             campoLegajo.hidden = !mostrarLegajo;
             inputLegajo.disabled = !mostrarLegajo;
             if (!mostrarLegajo) inputLegajo.value = '';
-            campoDni.hidden = selectTipo.value !== 'EXTERNO';
+            campoDni.hidden = !maestranzaSeleccionada && selectTipo.value !== 'EXTERNO';
         }
 
         document.addEventListener('DOMContentLoaded', () => {
             const selectTipo = document.querySelector('#modal-autorizado #id_tipo');
             if(selectTipo) selectTipo.addEventListener('change', ajustarCamposAutorizado);
+            const esMaestranza = document.querySelector('#modal-autorizado #id_es_maestranza');
+            if(esMaestranza) esMaestranza.addEventListener('change', ajustarCamposAutorizado);
             const esChofer = document.querySelector('#modal-autorizado #id_es_chofer');
             if(esChofer) esChofer.addEventListener('change', ajustarCamposAutorizado);
             ajustarCamposAutorizado();

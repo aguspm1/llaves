@@ -2310,6 +2310,7 @@ def confirmar_retiro(request):
                 )
                 return JsonResponse({
                     'status': 'success',
+                    'action': 'devolucion_confirmada',
                     'es_maestranza': (autorizado.tipo == 'MAESTRANZA'),
                     'autorizado_nombre': autorizado.nombre_completo,
                     'mensaje': 'Devolución confirmada',
@@ -2335,6 +2336,7 @@ def confirmar_retiro(request):
 
             return JsonResponse({
                 'status': 'success',
+                'action': 'retiro_confirmado',
                 'es_maestranza': (autorizado.tipo == 'MAESTRANZA'),
                 'autorizado_id': autorizado.id,
                 'autorizado_nombre': autorizado.nombre_completo,

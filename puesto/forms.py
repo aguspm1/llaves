@@ -147,6 +147,11 @@ class RegistroUsuarioForm(forms.ModelForm):
 
 
 class AutorizadoForm(forms.ModelForm):
+    es_maestranza = forms.BooleanField(
+        required=False,
+        label='Es personal de Maestranza',
+    )
+
     class Meta:
         model = Autorizado
         fields = [
@@ -155,6 +160,7 @@ class AutorizadoForm(forms.ModelForm):
             'oficina',
             'legajo',
             'dni',
+            'es_maestranza',
             'es_chofer',
             'destino_libre',
         ]
@@ -173,10 +179,23 @@ class AutorizadoForm(forms.ModelForm):
                 'no tendrá restricción por oficina; sigue aplicando la cobertura '
                 'del puesto de guardia.'
             ),
+            'es_maestranza': (
+                'Permite el acceso a llaves de todas las oficinas. Puede identificarse con legajo o DNI.'
+            ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['tipo'].choices = [
+            (valor, etiqueta)
+            for valor, etiqueta in self.fields['tipo'].choices
+            if valor != 'MAESTRANZA'
+        ]
+        if self.instance.pk:
+            self.fields['es_maestranza'].initial = self.instance.es_maestranza
+            if self.instance.es_maestranza:
+                self.initial['tipo'] = 'PERSONAL'
+
         for field in self.fields.values():
             field.widget.attrs.update({'class': 'input-formulario'})
 
@@ -195,6 +214,10 @@ class AutorizadoForm(forms.ModelForm):
         legajo = cleaned_data.get('legajo')
         dni = cleaned_data.get('dni')
 
+        if cleaned_data.get('es_maestranza'):
+            tipo = 'MAESTRANZA'
+            cleaned_data['tipo'] = tipo
+
         if tipo == 'PERSONAL':
             if not legajo:
                 self.add_error(
@@ -202,12 +225,11 @@ class AutorizadoForm(forms.ModelForm):
                 )
             cleaned_data['dni'] = None
         elif tipo == 'MAESTRANZA':
-            if not legajo:
+            if not legajo and not dni:
                 self.add_error(
-                    'legajo', 'El legajo es obligatorio para maestranza.'
+                    'legajo', 'Ingrese el legajo o el DNI de la persona de Maestranza.'
                 )
             cleaned_data['oficina'] = None
-            cleaned_data['dni'] = None
         elif tipo == 'EXTERNO':
             if not oficina and not cleaned_data.get('es_chofer'):
                 self.add_error(

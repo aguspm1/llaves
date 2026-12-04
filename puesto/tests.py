@@ -878,6 +878,62 @@ class PersonalSinOficinaTests(TestCase):
         self.assertEqual(confirmacion.json()['status'], 'error')
         self.assertFalse(RegistroMovimiento.objects.exists())
 
+    def test_maestranza_puede_devolver_llave_retirada_por_otra_persona(self):
+        titular = Autorizado.objects.create(
+            nombre_completo='Titular de la llave',
+            tipo='PERSONAL',
+            oficina=self.oficina_destino,
+            legajo='PSO-TITULAR',
+        )
+        maestranza = Autorizado.objects.create(
+            nombre_completo='Personal de Maestranza que devuelve',
+            tipo='MAESTRANZA',
+            legajo='PSO-MAESTRANZA',
+        )
+        llaves = [
+            self.llave,
+            Llave.objects.create(
+                codigo_nfc='NFC-PERSONAL-SIN-OFICINA-2',
+                oficina=self.oficina_destino,
+                estado='En Uso',
+            ),
+        ]
+        movimientos = []
+        for llave in llaves:
+            movimiento = RegistroMovimiento.objects.create(
+                llave=llave,
+                autorizado=titular,
+                agente_entrega=self.usuario,
+            )
+            llave.estado = 'En Uso'
+            llave.save(update_fields=['estado'])
+            movimientos.append(movimiento)
+
+        for llave, movimiento in zip(llaves, movimientos):
+            escaneo = self.client.post(
+                reverse('procesar_nfc'),
+                data=json.dumps({'codigo_nfc': llave.codigo_nfc}),
+                content_type='application/json',
+            )
+            self.assertEqual(escaneo.json()['action'], 'devolucion_pendiente')
+
+            devolucion = self.client.post(
+                reverse('confirmar_retiro'),
+                data=json.dumps({
+                    'codigo_nfc': llave.codigo_nfc,
+                    'autorizado_id': maestranza.id,
+                }),
+                content_type='application/json',
+            )
+
+            self.assertEqual(devolucion.json()['status'], 'success')
+            self.assertEqual(devolucion.json()['action'], 'devolucion_confirmada')
+            llave.refresh_from_db()
+            movimiento.refresh_from_db()
+            self.assertEqual(llave.estado, 'Disponible')
+            self.assertIsNotNone(movimiento.fecha_devolucion)
+            self.assertEqual(movimiento.autorizado_devolucion, maestranza)
+
 
 class SubdireccionGlobalTests(TestCase):
     def setUp(self):
@@ -2157,6 +2213,163 @@ class ConfiguracionPersonalTests(TestCase):
         self.assertContains(respuesta, 'Oficina Configuracion')
         self.assertContains(respuesta, '1 persona ·')
         self.assertEqual(len(respuesta.context['conductores']), 1)
+
+    def test_maestranza_se_selecciona_con_opcion_independiente_del_chofer(self):
+        pantalla = self.client.get(reverse('configuracion_sistema'))
+        self.assertContains(pantalla, 'name="es_maestranza"')
+        self.assertContains(pantalla, 'Es personal de Maestranza')
+        self.assertNotContains(pantalla, '<option value="MAESTRANZA"')
+
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
+            'crear_autorizado': '',
+            'nombre_completo': 'Maestranza Chofer Configuracion',
+            'tipo': 'PERSONAL',
+            'oficina': '',
+            'legajo': 'MZ-001',
+            'dni': '',
+            'es_maestranza': 'on',
+            'es_chofer': 'on',
+        })
+
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
+        autorizado = Autorizado.objects.get(
+            nombre_completo='Maestranza Chofer Configuracion'
+        )
+        self.assertEqual(autorizado.tipo, 'MAESTRANZA')
+        self.assertTrue(autorizado.es_maestranza)
+        self.assertTrue(autorizado.puede_acceder_todas_las_oficinas)
+        self.assertIsNone(autorizado.oficina)
+        self.assertTrue(autorizado.es_chofer)
+        self.assertTrue(Chofer.objects.filter(autorizado=autorizado).exists())
+
+        edicion = self.client.get(
+            reverse('editar_autorizado', args=[autorizado.id])
+        )
+        self.assertContains(edicion, 'id="id_es_maestranza"')
+        self.assertContains(edicion, 'id="id_es_maestranza" checked')
+
+    def test_maestranza_contratada_se_guarda_y_se_busca_por_dni(self):
+        respuesta = self.client.post(reverse('configuracion_sistema'), {
+            'crear_autorizado': '',
+            'nombre_completo': 'Maestranza Contratada DNI',
+            'tipo': 'PERSONAL',
+            'oficina': '',
+            'legajo': '',
+            'dni': '30123456',
+            'es_maestranza': 'on',
+        })
+
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
+        autorizado = Autorizado.objects.get(
+            nombre_completo='Maestranza Contratada DNI'
+        )
+        self.assertEqual(autorizado.tipo, 'MAESTRANZA')
+        self.assertIsNone(autorizado.legajo)
+        self.assertEqual(autorizado.dni, '30123456')
+        self.assertIsNone(autorizado.oficina)
+
+        agente = Usuario.objects.create_user(
+            dni='maestranza-dni-agente',
+            first_name='Agente',
+            last_name='Puesto',
+            password='maestranza-dni-agente',
+        )
+        puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto de Maestranza DNI',
+            edificio=self.edificio,
+            modulo_llaves=True,
+        )
+        llave = Llave.objects.create(
+            codigo_nfc='MZ-DNI-LLAVE',
+            oficina=self.oficina,
+        )
+        self.client.force_login(agente)
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
+
+        busqueda = self.client.get(reverse('buscar_autorizado'), {
+            'identificador': '30123456',
+            'llave': llave.codigo_nfc,
+        })
+        self.assertEqual(busqueda.json()['status'], 'success')
+        self.assertEqual(busqueda.json()['id'], autorizado.id)
+        self.assertEqual(busqueda.json()['tipo_codigo'], 'MAESTRANZA')
+
+    def test_editar_personal_como_maestranza_permite_retirar_varias_llaves(self):
+        autorizado = Autorizado.objects.create(
+            nombre_completo='Personal que pasa a Maestranza',
+            tipo='PERSONAL',
+            oficina=self.oficina,
+            legajo='MZ-EDIT',
+        )
+        puesto = PuestoSeguridad.objects.create(
+            nombre='Puesto de Maestranza',
+            edificio=self.edificio,
+            modulo_llaves=True,
+        )
+        otra_oficina = Oficina.objects.create(
+            nombre='Otra Oficina Configuracion',
+            edificio=self.edificio,
+        )
+        llaves = [
+            Llave.objects.create(codigo_nfc='MZ-LLAVE-1', oficina=self.oficina),
+            Llave.objects.create(codigo_nfc='MZ-LLAVE-2', oficina=otra_oficina),
+        ]
+
+        respuesta = self.client.post(
+            reverse('editar_autorizado', args=[autorizado.id]),
+            {
+                'nombre_completo': autorizado.nombre_completo,
+                'tipo': 'PERSONAL',
+                'oficina': self.oficina.id,
+                'legajo': autorizado.legajo,
+                'dni': '',
+                'es_maestranza': 'on',
+            },
+        )
+        self.assertRedirects(respuesta, reverse('configuracion_sistema'))
+        autorizado.refresh_from_db()
+        self.assertTrue(autorizado.es_maestranza)
+
+        agente = Usuario.objects.create_user(
+            dni='maestranza-multiples-llaves',
+            first_name='Agente',
+            last_name='Puesto',
+            password='maestranza-multiples-llaves',
+        )
+        self.client.force_login(agente)
+        sesion = self.client.session
+        sesion['puesto_id'] = puesto.id
+        sesion.save()
+
+        tablero = self.client.get(reverse('dashboard'))
+        self.assertContains(tablero, 'id="banner-modo-maestranza"')
+        self.assertContains(tablero, 'id="btn-finalizar-maestranza"')
+
+        for llave in llaves:
+            validacion = self.client.get(reverse('buscar_autorizado'), {
+                'identificador': autorizado.legajo,
+                'llave': llave.codigo_nfc,
+            })
+            self.assertEqual(validacion.json()['status'], 'success')
+            self.assertEqual(validacion.json()['tipo_codigo'], 'MAESTRANZA')
+
+            confirmacion = self.client.post(
+                reverse('confirmar_retiro'),
+                data=json.dumps({
+                    'codigo_nfc': llave.codigo_nfc,
+                    'autorizado_id': autorizado.id,
+                }),
+                content_type='application/json',
+            )
+            self.assertEqual(confirmacion.json()['status'], 'success')
+            self.assertTrue(confirmacion.json()['es_maestranza'])
+
+        self.assertEqual(
+            RegistroMovimiento.objects.filter(autorizado=autorizado).count(),
+            2,
+        )
 
     def test_formulario_autorizado_invalido_reabre_modal_con_errores(self):
         Autorizado.objects.create(

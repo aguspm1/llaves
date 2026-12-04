@@ -34,6 +34,15 @@
                 autofocus
             >
         </section>
+        <div id="banner-modo-maestranza" class="banner-modo-maestranza oculto" role="status" aria-live="polite">
+            <div>
+                <strong id="nombre-maestranza-activa"></strong>
+                <p id="estado-modo-maestranza">Escanee varias llaves para registrar retiros o devoluciones.</p>
+            </div>
+            <button type="button" id="btn-finalizar-maestranza" class="btn-secundario">
+                Finalizar modo Maestranza
+            </button>
+        </div>
         {% endif %}
 
         {% if solo_lectura_global %}
@@ -270,47 +279,91 @@
     const inputIdentificador = document.getElementById('input-identificador-auth');
     const btnConfirmarOperacion = document.getElementById('btn-confirmar-operacion');
     const resultadoAutorizado = document.getElementById('resultado-autorizado-nfc');
+    const claveModoMaestranzaId = 'modo-maestranza-id-{{ request.user.pk }}';
+    const claveModoMaestranzaNombre = 'modo-maestranza-nombre-{{ request.user.pk }}';
+    const maestranzaGuardadaId = Number(sessionStorage.getItem(claveModoMaestranzaId));
+    const maestranzaGuardadaNombre = sessionStorage.getItem(claveModoMaestranzaNombre);
 
     let codigoLlaveActual = '';
     let autorizadoSeleccionadoId = null;
+    let autorizadoEsMaestranza = false;
+    let maestranzaActiva = Number.isSafeInteger(maestranzaGuardadaId)
+        && maestranzaGuardadaId > 0
+        && maestranzaGuardadaNombre
+        ? { id: maestranzaGuardadaId, nombre: maestranzaGuardadaNombre }
+        : null;
+    let operacionEnCurso = false;
+
+    if (!maestranzaActiva) {
+        sessionStorage.removeItem(claveModoMaestranzaId);
+        sessionStorage.removeItem(claveModoMaestranzaNombre);
+    } else {
+        const banner = document.getElementById('banner-modo-maestranza');
+        const nombre = document.getElementById('nombre-maestranza-activa');
+        const estado = document.getElementById('estado-modo-maestranza');
+        if (nombre) nombre.textContent = `Modo Maestranza: ${maestranzaActiva.nombre}`;
+        if (estado) {
+            estado.textContent = 'Escanee otra llave para registrar su retiro o devolución, o finalice el modo.';
+        }
+        banner?.classList.remove('oculto');
+        inputCodigoLlave?.focus();
+    }
 
     function resetearEstadoModalNfc() {
         autorizadoSeleccionadoId = null;
+        autorizadoEsMaestranza = false;
         if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
         if (resultadoAutorizado) resultadoAutorizado.textContent = '';
         if (inputIdentificador) inputIdentificador.value = '';
     }
 
     async function procesarCodigoLlave(codigo) {
+        if (operacionEnCurso) return;
         codigoLlaveActual = codigo.trim();
         if (!codigoLlaveActual) return;
+        operacionEnCurso = true;
         resetearEstadoModalNfc();
 
-        const resp = await fetch("{% url 'procesar_nfc' %}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': csrftoken,
-            },
-            body: JSON.stringify({ codigo_nfc: codigoLlaveActual }),
-        });
-        const data = await resp.json();
-        if (!resp.ok || data.status !== 'success') {
-            alert(data.mensaje || 'No se pudo procesar el código de la llave.');
-            return;
-        }
+        try {
+            const resp = await fetch("{% url 'procesar_nfc' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken,
+                },
+                body: JSON.stringify({ codigo_nfc: codigoLlaveActual }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || data.status !== 'success') {
+                alert(data.mensaje || 'No se pudo procesar el código de la llave.');
+                return;
+            }
 
-        const titulo = document.getElementById('titulo-modal-nfc');
-        const detalle = document.getElementById('detalle-llave-nfc');
-        if (data.action === 'devolucion_pendiente') {
-            titulo.textContent = 'Registrar Devolución';
-            detalle.textContent = `Llave del sector ${data.sector} (En poder de: ${data.autorizado_previo})`;
-        } else {
-            titulo.textContent = 'Registrar Retiro';
-            detalle.textContent = `Llave del sector ${data.sector}`;
+            if (maestranzaActiva) {
+                await confirmarMovimiento(maestranzaActiva.id);
+                return;
+            }
+
+            const titulo = document.getElementById('titulo-modal-nfc');
+            const detalle = document.getElementById('detalle-llave-nfc');
+            if (data.action === 'devolucion_pendiente') {
+                titulo.textContent = 'Registrar Devolución';
+                detalle.textContent = `Llave del sector ${data.sector} (En poder de: ${data.autorizado_previo})`;
+            } else {
+                titulo.textContent = 'Registrar Retiro';
+                detalle.textContent = `Llave del sector ${data.sector}`;
+            }
+            abrirModal('modal-operacion-nfc');
+            inputIdentificador?.focus();
+        } catch (error) {
+            console.error('Error al procesar llave:', error);
+            alert('No se pudo procesar la llave. Intente nuevamente.');
+        } finally {
+            operacionEnCurso = false;
+            if (maestranzaActiva) {
+                inputCodigoLlave?.focus();
+            }
         }
-        abrirModal('modal-operacion-nfc');
-        inputIdentificador?.focus();
     }
 
     inputCodigoLlave?.addEventListener('keydown', (event) => {
@@ -324,6 +377,7 @@
     async function buscarAutorizado() {
         const identificador = (inputIdentificador?.value || '').trim();
         autorizadoSeleccionadoId = null;
+        autorizadoEsMaestranza = false;
         if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
         if (!identificador) {
             if (resultadoAutorizado) resultadoAutorizado.textContent = 'Ingrese un legajo o DNI.';
@@ -358,6 +412,7 @@
             return;
         }
         autorizadoSeleccionadoId = data.id;
+        autorizadoEsMaestranza = data.tipo_codigo === 'MAESTRANZA';
         if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = false;
         const accesoGlobal = data.acceso_todas_las_oficinas
             ? ' — Sin restricción por oficina'
@@ -368,8 +423,53 @@
         }
     }
 
+    async function confirmarMovimiento(autorizadoId) {
+        let resp;
+        let data;
+        try {
+            resp = await fetch("{% url 'confirmar_retiro' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrftoken,
+                },
+                body: JSON.stringify({
+                    codigo_nfc: codigoLlaveActual,
+                    autorizado_id: autorizadoId,
+                }),
+            });
+            data = await resp.json();
+        } catch (error) {
+            console.error('Error al confirmar movimiento:', error);
+            alert('No se pudo confirmar la operación. Intente nuevamente.');
+            return;
+        }
+
+        if (!resp.ok || data.status !== 'success') {
+            alert(data.mensaje || 'No se pudo confirmar la operación.');
+            return;
+        }
+
+        if (data.es_maestranza || autorizadoEsMaestranza || maestranzaActiva) {
+            maestranzaActiva = {
+                id: autorizadoId,
+                nombre: data.autorizado_nombre
+                    || maestranzaActiva?.nombre
+                    || document.getElementById('nombre-maestranza-activa')?.textContent
+                    || '',
+            };
+            sessionStorage.setItem(claveModoMaestranzaId, String(maestranzaActiva.id));
+            sessionStorage.setItem(claveModoMaestranzaNombre, maestranzaActiva.nombre);
+            window.location.reload();
+            return;
+        }
+
+        window.location.reload();
+    }
+
     inputIdentificador?.addEventListener('input', () => {
         autorizadoSeleccionadoId = null;
+        autorizadoEsMaestranza = false;
         if (btnConfirmarOperacion) btnConfirmarOperacion.disabled = true;
         if (resultadoAutorizado) resultadoAutorizado.textContent = '';
     });
@@ -382,24 +482,29 @@
     });
 
     btnConfirmarOperacion?.addEventListener('click', async () => {
-        if (!codigoLlaveActual || !autorizadoSeleccionadoId) return;
-        const resp = await fetch("{% url 'confirmar_retiro' %}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': csrftoken,
-            },
-            body: JSON.stringify({
-                codigo_nfc: codigoLlaveActual,
-                autorizado_id: autorizadoSeleccionadoId,
-            }),
-        });
-        const data = await resp.json();
-        if (!resp.ok || data.status !== 'success') {
-            alert(data.mensaje || 'No se pudo confirmar la operación.');
-            return;
+        if (!codigoLlaveActual || !autorizadoSeleccionadoId || operacionEnCurso) return;
+        operacionEnCurso = true;
+        btnConfirmarOperacion.disabled = true;
+        try {
+            await confirmarMovimiento(autorizadoSeleccionadoId);
+        } finally {
+            operacionEnCurso = false;
+            if (!maestranzaActiva && autorizadoSeleccionadoId) {
+                btnConfirmarOperacion.disabled = false;
+            }
         }
-        window.location.reload();
+    });
+
+    document.getElementById('btn-finalizar-maestranza')?.addEventListener('click', () => {
+        maestranzaActiva = null;
+        sessionStorage.removeItem(claveModoMaestranzaId);
+        sessionStorage.removeItem(claveModoMaestranzaNombre);
+        document.getElementById('banner-modo-maestranza')?.classList.add('oculto');
+        resetearEstadoModalNfc();
+        if (inputCodigoLlave) {
+            inputCodigoLlave.value = '';
+            inputCodigoLlave.focus();
+        }
     });
 </script>
 {% endif %}
