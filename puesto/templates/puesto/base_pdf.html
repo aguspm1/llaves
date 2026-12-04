@@ -5,9 +5,51 @@
     <meta charset="UTF-8">
     <title>{% block title %}Reporte PDF{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'puesto/css/reporte.css' %}">
+    <style>
+        .encabezado-documento {
+            width: 100%;
+            margin: 0 0 10px;
+            border-collapse: collapse;
+        }
+        .encabezado-documento td {
+            padding: 0;
+            border: 0;
+            vertical-align: middle;
+        }
+        .encabezado-documento .logo-col {
+            width: 72px;
+        }
+        .encabezado-documento img {
+            display: block;
+            width: 64px;
+            height: 64px;
+        }
+        .encabezado-documento .nombre-institucion {
+            padding-left: 12px;
+            text-align: left;
+        }
+        .encabezado-documento .nombre-institucion strong {
+            color: #193451;
+            font-size: 10px;
+        }
+        .encabezado-documento .nombre-institucion span {
+            color: #64748b;
+            font-size: 8px;
+            letter-spacing: 0.6px;
+        }
+    </style>
     {% block styles %}{% endblock %}
 </head>
 <body>
+    <table class="encabezado-documento">
+        <tr>
+            <td class="logo-col"><img src="{% static 'puesto/images/logo-bcn.jpg' %}" alt="Biblioteca del Congreso de la Nación"></td>
+            <td class="nombre-institucion">
+                <strong>Biblioteca del Congreso de la Nación</strong><br>
+                <span>Dirección de Seguridad</span>
+            </td>
+        </tr>
+    </table>
     {% block content %}{% endblock %}
 </body>
 </html>

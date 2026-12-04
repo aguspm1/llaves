@@ -1008,10 +1008,13 @@ def fajas_violadas_para_usuario(usuario, puesto):
 @login_required(login_url='login')
 def actas_hallazgo(request):
     usuario = request.user
+    puesto = None if usuario.es_admin else puesto_de_sesion(request)
     es_agente = not usuario.es_admin and not usuario.es_jefatura_operativa
+    puede_registrar = es_agente or (
+        usuario.es_jefatura_operativa and puesto is not None
+    )
     termino_busqueda = request.GET.get('q', '').strip()
     incluir_historial = request.GET.get('historial') == '1'
-    puesto = None if usuario.es_admin else puesto_de_sesion(request)
     actas_habilitado = modulo_habilitado(
         usuario, puesto, 'modulo_actas'
     )
@@ -1045,9 +1048,9 @@ def actas_hallazgo(request):
         accion = request.POST.get('accion', '')
 
         if accion == 'registrar':
-            if not es_agente:
+            if not puede_registrar:
                 return HttpResponseForbidden(
-                    'Solo los agentes pueden registrar objetos hallados.'
+                    'Solo los agentes o las jefaturas con un puesto seleccionado pueden registrar objetos hallados.'
                 )
             formulario = ActaHallazgoForm(request.POST)
             if not formulario.is_valid():
@@ -1064,6 +1067,7 @@ def actas_hallazgo(request):
                     'incluir_historial': incluir_historial,
                     'formulario': formulario,
                     'es_agente': es_agente,
+                    'puede_registrar': puede_registrar,
                     'jefatura': usuario.es_jefatura_operativa,
                     'administracion': usuario.es_admin,
                     'vista_activa': 'actas_hallazgo',
@@ -1206,6 +1210,7 @@ def actas_hallazgo(request):
         'incluir_historial': incluir_historial,
         'formulario': formulario,
         'es_agente': es_agente,
+        'puede_registrar': puede_registrar,
         'jefatura': usuario.es_jefatura_operativa,
         'administracion': usuario.es_admin,
         'vista_activa': 'actas_hallazgo',
@@ -1301,7 +1306,12 @@ def acta_hallazgo_pdf(request, acta_id):
         'acta': acta,
     })
     contenido = BytesIO()
-    resultado = pisa.CreatePDF(html, dest=contenido, encoding='utf-8')
+    resultado = pisa.CreatePDF(
+        html,
+        dest=contenido,
+        encoding='utf-8',
+        link_callback=link_callback,
+    )
     if resultado.err:
         return HttpResponseServerError(
             'No se pudo generar el PDF del acta de hallazgo.'

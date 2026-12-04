@@ -15,12 +15,16 @@
             </div>
         </header>
 
-        {% if es_agente %}
+        {% if puede_registrar %}
         <section class="tarjeta-form formulario-acta-hallazgo">
             <h3>Registrar un objeto hallado</h3>
             <p class="subtitulo-seccion">
+                {% if jefatura %}
+                Completá la información del objeto y el lugar donde fue encontrado.
+                {% else %}
                 Completá la información del objeto y el lugar donde lo encontraste.
                 La jefatura recibirá el acta para gestionar su entrega a División Administrativa.
+                {% endif %}
             </p>
             <form method="post">
                 {% csrf_token %}

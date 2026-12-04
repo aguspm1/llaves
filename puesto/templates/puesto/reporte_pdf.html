@@ -5,7 +5,10 @@
     @page { size: A4 landscape; margin: 1.2cm; }
     table { font-size: 7px; table-layout: fixed; }
     th, td { padding: 3px; }
-    .sector-cell { font-size: 6px; line-height: 1.1; }
+    .codigo-cell { width: 8%; }
+    .sector-cell { width: 12%; }
+    td.sector-cell { font-size: 8px; line-height: 1.2; }
+    .sector-cell small { font-size: 7px; }
 </style>
 {% endblock %}
 {% block content %}
@@ -17,8 +20,8 @@
         <thead>
             <tr>
                 <th>Fecha y hora de retiro</th>
-                <th>Código de llave</th>
-                <th>Sector</th>
+                <th class="codigo-cell">Código de llave</th>
+                <th class="sector-cell">Sector</th>
                 <th>Retiró (Maestranza indicada)</th>
                 <th>Legajo de quien retiró</th>
                 <th>Agente que entregó</th>
@@ -32,7 +35,7 @@
             {% for mov in movimientos %}
             <tr>
                 <td>{{ mov.fecha_retiro|date:"d/m/Y H:i" }}</td>
-                <td>{{ mov.llave.codigo_nfc }}</td>
+                <td class="codigo-cell">{{ mov.llave.codigo_nfc }}</td>
                 <td class="sector-cell">
                     {{ mov.llave.oficina.nombre }}<br>
                     <small>{{ mov.llave.oficina.edificio.nombre }}</small>

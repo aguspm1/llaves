@@ -1,33 +1,152 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="utf-8">
     <style>
-        @page { size: A4; margin: 1.5cm; }
-        body { font-family: Helvetica, Arial, sans-serif; color: #172033; font-size: 11pt; }
-        h1 { margin: 0; text-align: center; font-size: 17pt; }
-        h2 { margin: 5px 0 18px; text-align: center; font-size: 11pt; font-weight: normal; }
-        .institucion { margin-bottom: 4px; text-align: center; font-size: 9pt; }
-        .numero { margin: 0 0 14px; text-align: right; font-size: 12pt; font-weight: bold; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-        td, th { border: 1px solid #536174; padding: 8px; vertical-align: top; }
-        th { width: 27%; text-align: left; background: #f0f3f7; }
-        .alto { height: 66px; }
-        .firmas { margin-top: 40px; }
-        .firmas td { height: 55px; border: 0; border-top: 1px solid #536174; text-align: center; }
-        .constancia { margin-top: 15px; }
-        .aclaracion { color: #465368; font-size: 9pt; }
+        @page { size: A4; margin: 1.35cm; }
+        body {
+            color: #1e293b;
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 10pt;
+            line-height: 1.35;
+        }
+        p { margin: 0; }
+        .encabezado { width: 100%; margin-bottom: 20px; }
+        .encabezado td { border: 0; vertical-align: middle; }
+        .logo-institucion {
+            width: 68%;
+            padding: 7px 10px;
+            background: #fff;
+            text-align: left;
+        }
+        .marca-institucional { width: 100%; }
+        .marca-institucional td {
+            padding: 0;
+            border: 0;
+            vertical-align: middle;
+        }
+        .marca-institucional .logo-col { width: 74px; }
+        .marca-institucional img { width: 64px; height: 64px; }
+        .nombre-institucion {
+            padding-left: 10px;
+        }
+        .nombre-institucion strong {
+            color: #193451;
+            font-size: 8.5pt;
+        }
+        .nombre-institucion span {
+            color: #64748b;
+            font-size: 7.5pt;
+            letter-spacing: 0.4pt;
+        }
+        .numero {
+            width: 32%;
+            padding: 9px 12px;
+            background: #edf2f7;
+            color: #193451;
+            text-align: right;
+        }
+        .numero small {
+            display: block;
+            color: #64748b;
+            font-size: 8pt;
+            font-weight: normal;
+        }
+        .numero strong { font-size: 14pt; }
+        h1 {
+            margin: 0 0 3px;
+            color: #193451;
+            font-size: 20pt;
+            letter-spacing: 0.5pt;
+        }
+        .bajada { margin-bottom: 17px; color: #64748b; font-size: 10pt; }
+        .estado {
+            margin: 0 0 18px;
+            padding: 7px 10px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 9pt;
+        }
+        .estado strong { color: #193451; }
+        .seccion {
+            margin: 15px 0 7px;
+            padding-bottom: 5px;
+            border-bottom: 2px solid #2b587a;
+            color: #193451;
+            font-size: 10pt;
+            font-weight: bold;
+            letter-spacing: 0.4pt;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        .datos { margin-bottom: 10px; }
+        .datos th, .datos td {
+            padding: 8px 9px;
+            border: 1px solid #d5dee8;
+            vertical-align: top;
+        }
+        .datos th {
+            width: 31%;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 9pt;
+            font-weight: bold;
+            text-align: left;
+        }
+        .descripcion th { width: auto; }
+        .descripcion td { min-height: 58px; }
+        .firma { margin-top: 30px; }
+        .firma td {
+            width: 50%;
+            height: 55px;
+            padding: 0 12px;
+            border: 0;
+            border-top: 1px solid #64748b;
+            color: #475569;
+            font-size: 9pt;
+            text-align: center;
+            vertical-align: bottom;
+        }
+        .aclaracion {
+            margin-top: 18px;
+            color: #64748b;
+            font-size: 8.5pt;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
-    <p class="institucion">BIBLIOTECA DEL CONGRESO DE LA NACIÓN · DIRECCIÓN DE SEGURIDAD</p>
-    <h1>ACTA DE HALLAZGO</h1>
-    <h2>Registro y constancia de recepción / entrega de objeto encontrado</h2>
-    <p class="numero">N.º {{ acta }} </p>
-
-    <table>
+    <table class="encabezado">
         <tr>
-            <th>Fecha y hora del hallazgo</th>
+            <td class="logo-institucion">
+                <table class="marca-institucional">
+                    <tr>
+                        <td class="logo-col">
+                            <img src="{% static 'puesto/images/logo-bcn.jpg' %}" alt="Biblioteca del Congreso de la Nación">
+                        </td>
+                        <td class="nombre-institucion">
+                            <strong>Biblioteca del Congreso de la Nación</strong><br>
+                            <span>Dirección de Seguridad</span>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="numero">
+                <small>NÚMERO DE ACTA</small>
+                <strong>{{ acta }}</strong>
+            </td>
+        </tr>
+    </table>
+
+    <h1>Acta de hallazgo</h1>
+    <p class="bajada">Registro y constancia de recepción y entrega de objeto encontrado</p>
+    <p class="estado"><strong>Estado:</strong> {{ acta.get_estado_display }}</p>
+
+    <p class="seccion">DATOS DEL HALLAZGO</p>
+    <table class="datos">
+        <tr>
+            <th>Fecha y hora</th>
             <td>{{ acta.fecha_hallazgo|date:"d/m/Y H:i" }}</td>
         </tr>
         <tr>
@@ -39,13 +158,19 @@
             <td>{{ acta.agente_legajo|default:"—" }} / {{ acta.agente_turno|default:"—" }}</td>
         </tr>
         <tr>
-            <th>Lugar donde se encontró</th>
+            <th>Lugar</th>
             <td>{{ acta.lugar }}</td>
         </tr>
-        <tr>
-            <th>Descripción del objeto</th>
-            <td class="alto">{{ acta.descripcion|linebreaksbr }}</td>
+        <tr class="descripcion">
+            <th colspan="2">Descripción del objeto</th>
         </tr>
+        <tr>
+            <td colspan="2">{{ acta.descripcion|linebreaksbr }}</td>
+        </tr>
+    </table>
+
+    <p class="seccion">SEGUIMIENTO Y ENTREGA</p>
+    <table class="datos">
         <tr>
             <th>Recepción por División Administrativa</th>
             <td>
@@ -58,24 +183,17 @@
             </td>
         </tr>
         <tr>
-            <th>Estado del objeto</th>
-            <td>{{ acta.get_estado_display }}</td>
-        </tr>
-    </table>
-
-    <table class="constancia">
-        <tr>
             <th>Persona que retira</th>
             <td>
                 {% if acta.receptor_nombre %}
                     {{ acta.receptor_nombre }} — DNI {{ acta.receptor_dni }}
                 {% else %}
-                    Nombre y apellido: __________________________________ &nbsp; DNI: __________________
+                    Nombre y apellido: ______________________________ &nbsp; DNI: ______________
                 {% endif %}
             </td>
         </tr>
         <tr>
-            <th>Fecha de entrega</th>
+            <th>Fecha de entrega del objeto</th>
             <td>
                 {% if acta.fecha_entrega_objeto %}
                     {{ acta.fecha_entrega_objeto|date:"d/m/Y H:i" }}
@@ -86,10 +204,14 @@
         </tr>
     </table>
 
+    <table class="firma">
+        <tr>
+            <td>Firma y aclaración de quien entrega</td>
+            <td>Firma y aclaración de quien recibe</td>
+        </tr>
+    </table>
     <p class="aclaracion">
-        Declaro haber recibido el objeto descripto en la presente acta.
-        La firma de recepción se completa al momento de la entrega.
+        La firma de recepción se completa al momento de la entrega del objeto descripto en la presente acta.
     </p>
-
 </body>
 </html>

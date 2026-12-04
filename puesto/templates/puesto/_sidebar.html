@@ -1,5 +1,9 @@
+{% load static %}
 <nav class="sidebar">
     <div>
+        <div class="marca-sidebar">
+            <img src="{% static 'puesto/images/logo-bcn.jpg' %}" alt="Biblioteca del Congreso de la Nación">
+        </div>
         <h2 class="logo">{{ titulo_sidebar|default:"Seguridad" }}</h2>
         <div class="menu-links">
             {% include 'puesto/_selector_puesto_sidebar.html' %}

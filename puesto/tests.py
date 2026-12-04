@@ -1656,6 +1656,16 @@ class ControlAutomotorTests(TestCase):
         )
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
+        lector_pdf = PdfReader(BytesIO(pdf.content))
+        self.assertTrue(lector_pdf.pages[0].images)
+        texto_pdf = ' '.join(
+            ''.join(
+                pagina.extract_text() or ''
+                for pagina in lector_pdf.pages
+            ).split()
+        )
+        self.assertIn('Biblioteca del Congreso de la Nación', texto_pdf)
+        self.assertIn('Dirección de Seguridad', texto_pdf)
         self.assertEqual(
             list(filas[0]),
             [
@@ -3586,6 +3596,7 @@ class ActasHallazgoTests(TestCase):
             self.assertContains(respuesta, reverse(ruta))
         self.assertContains(respuesta, 'Actas')
         self.assertContains(respuesta, 'Acta de hallazgo')
+        self.assertContains(respuesta, 'puesto/images/logo-bcn.jpg')
         self.assertNotContains(respuesta, reverse('actas_violacion_fajas'))
         self.assertNotContains(respuesta, 'Actas por violación de faja')
 
@@ -3712,11 +3723,17 @@ class ActasHallazgoTests(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
-        texto_pdf = ''.join(
-            pagina.extract_text() or ''
-            for pagina in PdfReader(BytesIO(pdf.content)).pages
+        lector_pdf = PdfReader(BytesIO(pdf.content))
+        self.assertTrue(lector_pdf.pages[0].images)
+        texto_pdf = ' '.join(
+            ''.join(
+                pagina.extract_text() or ''
+                for pagina in lector_pdf.pages
+            ).split()
         )
         self.assertIn('ACTA POR VIOLACIÓN DE FAJA DE CLAUSURA', texto_pdf)
+        self.assertIn('Biblioteca del Congreso de la Nación', texto_pdf)
+        self.assertIn('Dirección de Seguridad', texto_pdf)
         self.assertIn('FC-100', texto_pdf)
         self.assertIn('Se encontró el precinto cortado.', texto_pdf)
 
@@ -3823,7 +3840,7 @@ class ActasHallazgoTests(TestCase):
             [1, 2],
         )
 
-    def test_agente_solo_ve_sus_actas_y_roles_no_agentes_no_pueden_registrar(self):
+    def test_agente_solo_ve_sus_actas_y_administracion_no_puede_registrar(self):
         acta_propia = self.crear_acta(
             estado=ActaHallazgo.ESTADO_RESGUARDADO,
             fecha_resguardo=timezone.now(),
@@ -3851,12 +3868,6 @@ class ActasHallazgoTests(TestCase):
         self.assertNotContains(listado, 'otra persona')
 
         self.client.force_login(self.jefatura)
-        self.assertEqual(
-            self.client.post(
-                reverse('actas_hallazgo'), self.datos_formulario
-            ).status_code,
-            403,
-        )
         self.client.force_login(self.admin)
         self.assertEqual(
             self.client.post(
@@ -3864,6 +3875,39 @@ class ActasHallazgoTests(TestCase):
             ).status_code,
             403,
         )
+
+    def test_jefatura_con_puesto_seleccionado_puede_registrar_acta(self):
+        self.client.force_login(self.jefatura)
+
+        listado = self.client.get(reverse('actas_hallazgo'))
+        self.assertContains(listado, 'Registrar un objeto hallado')
+
+        respuesta = self.client.post(
+            reverse('actas_hallazgo'), self.datos_formulario
+        )
+
+        self.assertRedirects(respuesta, reverse('actas_hallazgo'))
+        acta = ActaHallazgo.objects.get()
+        self.assertEqual(acta.agente, self.jefatura)
+        self.assertEqual(acta.agente_nombre, 'Jefa Operativa')
+        self.assertEqual(acta.descripcion, 'Un paraguas negro.')
+        self.assertEqual(acta.estado, ActaHallazgo.ESTADO_PENDIENTE)
+
+    def test_jefatura_sin_puesto_seleccionado_no_puede_registrar_acta(self):
+        self.client.force_login(self.jefatura)
+        sesion = self.client.session
+        sesion.pop('puesto_id', None)
+        sesion.save()
+
+        listado = self.client.get(reverse('actas_hallazgo'))
+        self.assertNotContains(listado, 'Registrar un objeto hallado')
+
+        respuesta = self.client.post(
+            reverse('actas_hallazgo'), self.datos_formulario
+        )
+
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertFalse(ActaHallazgo.objects.exists())
 
     def test_jefatura_confirma_entrega_y_administracion_resguarda(self):
         acta = self.crear_acta()
@@ -3955,6 +3999,20 @@ class ActasHallazgoTests(TestCase):
         self.assertEqual(pdf.status_code, 200)
         self.assertEqual(pdf['Content-Type'], 'application/pdf')
         self.assertTrue(pdf.content.startswith(b'%PDF'))
+        lector_pdf = PdfReader(BytesIO(pdf.content))
+        self.assertTrue(lector_pdf.pages[0].images)
+        texto_pdf = ' '.join(
+            ''.join(
+                pagina.extract_text() or ''
+                for pagina in lector_pdf.pages
+            ).split()
+        )
+        self.assertIn('Acta de hallazgo', texto_pdf)
+        self.assertIn('Biblioteca del Congreso de la Nación', texto_pdf)
+        self.assertIn('Dirección de Seguridad', texto_pdf)
+        self.assertIn('Hall central.', texto_pdf)
+        self.assertIn('Un objeto encontrado.', texto_pdf)
+        self.assertIn('Persona Retira', texto_pdf)
 
         self.client.force_login(self.agente)
         self.assertEqual(
